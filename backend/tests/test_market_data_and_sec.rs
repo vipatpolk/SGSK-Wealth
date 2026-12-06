@@ -560,3 +560,53 @@ async fn test_nav_service_sec_mf_pvd_factsheets_and_amc_resolution() {
         .await;
     assert_eq!(amc_details.website_host.as_deref(), Some("www.bblam.co.th"));
 }
+
+#[tokio::test]
+async fn test_nav_service_negative_caches_empty_fund_dividend_history() {
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/v2/fund/daily-info/dividend-history"))
+        .and(query_param("class_abbr_name", "NO-DIV-FUND"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/v2/fund/general-info/profiles"))
+        .and(query_param("fund_class_name", "NO-DIV-FUND"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/v2/fund/general-info/profiles"))
+        .and(query_param("project_info", "NO-DIV-FUND"))
+        .respond_with(ResponseTemplate::new(204))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    let settings = Arc::new(Settings {
+        sec_mf_base_url: format!("{}/v2/fund", mock_server.uri()),
+        sec_pvd_base_url: format!("{}/v1/pvd", mock_server.uri()),
+        sec_subscription_key: "test_sec_key".to_string(),
+        ..Settings::default()
+    });
+    let http = Arc::new(HttpResources::new(&settings));
+    let nav = NavService::new(
+        settings,
+        http,
+        Arc::new(TTLCache::new(60.0, 100)),
+        Arc::new(AsyncSingleflight::new()),
+    );
+
+    let first = nav.fetch_fund_dividend_history("NO-DIV-FUND.FUND").await;
+    assert!(first.is_empty());
+
+    // Second call must hit the negative cache and issue 0 upstream SEC requests.
+    let second = nav.fetch_fund_dividend_history("NO-DIV-FUND.FUND").await;
+    assert!(second.is_empty());
+}

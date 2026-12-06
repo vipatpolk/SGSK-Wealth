@@ -345,6 +345,7 @@ impl NavService {
                 self.settings.sec_subscription_key.as_str(),
             )
             .header("Accept", "application/json")
+            .timeout(std::time::Duration::from_secs(8))
             .send()
             .await
             .map_err(|e| e.to_string())?;
@@ -370,6 +371,7 @@ impl NavService {
             )
             .header("Accept", "application/json")
             .json(body)
+            .timeout(std::time::Duration::from_secs(8))
             .send()
             .await
             .map_err(|e| e.to_string())?;
@@ -1563,6 +1565,9 @@ impl NavService {
                     }
                 }
 
+                // Negative-cache empty dividend history so non-dividend funds don't re-hit 2-4 SEC endpoints per refresh.
+                this.cache
+                    .set(cache_key, Vec::<Map<String, Value>>::new(), Some(600.0));
                 Ok(Vec::new())
             })
             .await;

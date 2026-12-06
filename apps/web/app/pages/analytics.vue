@@ -2,7 +2,7 @@
 const route = useRoute();
 const { t } = useI18n();
 const { settings } = useUserSettings();
-const { holdings, allocation, getPerformance, refreshPerformance, exchangeRate, hasRate } = usePortfolioData();
+const { holdings, allocation, dividends, getPerformance, refreshPerformance, exchangeRate, hasRate } = usePortfolioData();
 
 const subTab = ref<'overview' | 'allocation' | 'performance'>('overview');
 const timeframe = ref('ALL');
@@ -105,6 +105,7 @@ const performance = computed(() => getPerformance(timeframe.value, startDate.val
     <AnalyticsPerformance
       v-else
       :performance="performance"
+      :dividends="dividends"
       :timeframe="timeframe"
       :start-date="startDate"
       :end-date="endDate"

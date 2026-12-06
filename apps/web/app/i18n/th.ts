@@ -475,6 +475,8 @@ export const th: Record<TranslationKey, string> = {
   'perf.sort.currentValue': 'มูลค่าปัจจุบัน',
   'perf.sort.realizedPL': 'กำไร/ขาดทุนรับรู้แล้ว',
   'perf.sort.unrealizedPL': 'กำไร/ขาดทุนยังไม่รับรู้',
+  'perf.totalReturnWithDividend': 'ผลตอบแทนรวม (รวมปันผล)',
+  'perf.inclNetDividends': 'รวมปันผลสุทธิ {amount}',
 
   // Dividend Component
   'div.title': 'เงินปันผลและรายได้ประจำ',
@@ -548,6 +550,7 @@ export const th: Record<TranslationKey, string> = {
   'div.matchingSymbols': 'หลักทรัพย์ที่ตรงกัน',
   'div.viewLedgerTitle': 'ดูประวัติเงินปันผลของ {symbol}',
   'div.snapTooltip': 'วันปิดสมุดทะเบียนสิทธิรับเงินปันผล',
+  'div.partialError': 'โหลดข้อมูลเงินปันผลไม่สำเร็จหรือหมดเวลา ข้อมูลพอร์ตส่วนอื่นพร้อมใช้งานตามปกติ',
 
   // Transaction History
   'tx.selectAsset': 'เลือกสินทรัพย์:',

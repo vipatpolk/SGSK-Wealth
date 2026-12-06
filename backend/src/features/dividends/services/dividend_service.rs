@@ -239,10 +239,13 @@ impl DividendService {
                     return Ok(c);
                 }
 
+                let total_start = std::time::Instant::now();
+                let holdings_start = std::time::Instant::now();
                 let holdings_res = this
                     .valuation_service
                     .get_portfolio_holdings(&tab_owned, &target_currency)
                     .await;
+                let holdings_ms = holdings_start.elapsed().as_millis() as u64;
                 let exchange_rate = if holdings_res.exchange_rate > 0.0 {
                     holdings_res.exchange_rate
                 } else {
@@ -300,9 +303,20 @@ impl DividendService {
                 let stock_symbols: Vec<String> = stock_set.into_iter().collect();
                 let fund_symbols: Vec<String> = fund_set.into_iter().collect();
 
+                let providers_start = std::time::Instant::now();
                 let (stock_div_data, fund_div_data) = tokio::join!(
                     this.price_port.fetch_stock_dividends(&stock_symbols),
                     this.nav_port.fetch_fund_dividends(&fund_symbols),
+                );
+                let providers_ms = providers_start.elapsed().as_millis() as u64;
+                let total_ms = total_start.elapsed().as_millis() as u64;
+                tracing::info!(
+                    tab_id = %tab_owned,
+                    currency = %target_currency,
+                    holdings_ms,
+                    providers_ms,
+                    total_ms,
+                    "dividend_analytics_loaded"
                 );
 
                 let div_open_invested: f64 = open_positions.iter().map(|p| p.total_cost).sum();

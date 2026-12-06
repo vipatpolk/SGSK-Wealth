@@ -362,7 +362,14 @@ impl PriceService {
     }
 
     async fn fetch_set_html_map(&self, url: &str) -> HashMap<String, String> {
-        let Ok(resp) = self.http.client.get(url).send().await else {
+        let Ok(resp) = self
+            .http
+            .client
+            .get(url)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+        else {
             return HashMap::new();
         };
         let Ok(resp) = resp.error_for_status() else {
@@ -741,13 +748,12 @@ impl PriceService {
                             error = %err,
                             "market_data_provider_request_failed"
                         );
-                        Ok((
-                            sym_owned,
-                            StockDividendResult {
-                                trailing_12m_dps: 0.0,
-                                dividends: Vec::new(),
-                            },
-                        ))
+                        let empty = StockDividendResult {
+                            trailing_12m_dps: 0.0,
+                            dividends: Vec::new(),
+                        };
+                        this.cache.set(cache_key, empty.clone(), Some(120.0));
+                        Ok((sym_owned, empty))
                     }
                 }
             })

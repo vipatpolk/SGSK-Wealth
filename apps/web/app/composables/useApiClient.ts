@@ -11,8 +11,11 @@ export function useApiClient() {
       body?: unknown;
       bearerToken?: string | null;
       userId?: string | null;
+      timeoutMs?: number;
+      retry?: number;
     } = {},
   ): Promise<T> {
+    const method = options.method ?? 'GET';
     const headers: Record<string, string> = {
       'X-App-Source': nativePlatform.isNative() ? 'SGSK-Wealth-Capacitor' : 'SGSK-Wealth-Client',
     };
@@ -24,11 +27,18 @@ export function useApiClient() {
     }
 
     return await $fetch<T>(`${baseUrl}${path}`, {
-      method: options.method ?? 'GET',
+      method,
       query: options.query,
       body: options.body as Record<string, unknown> | undefined,
       headers,
-      timeout: 15000,
+      timeout: options.timeoutMs ?? 25000,
+      ...(method === 'GET'
+        ? {
+            retry: options.retry ?? 1,
+            retryDelay: 600,
+            retryStatusCodes: [408, 429, 502, 503, 504],
+          }
+        : {}),
     });
   }
 

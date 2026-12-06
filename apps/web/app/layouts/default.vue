@@ -14,8 +14,17 @@ useHead(() => ({
 const { t } = useI18n();
 const { authState, refreshSession, openAuthModal, signOut } = useAuth();
 const { transactions, resetToSample } = useLocalPortfolio();
-const { exchangeRate, hasRate, loading, errorMessage, isUnauthorizedError, pricesError, refreshAll } =
-  usePortfolioData();
+const {
+  exchangeRate,
+  hasRate,
+  loading,
+  errorMessage,
+  isUnauthorizedError,
+  pricesError,
+  dividendsError,
+  refreshDividends,
+  refreshAll,
+} = usePortfolioData();
 const nativePlatform = useNativePlatform();
 
 const sidebarCollapsed = ref(false);
@@ -40,6 +49,12 @@ const activeViewLabelKey = computed(() => {
 const userInitial = computed(() =>
   (authState.value.displayName || 'G').trim().charAt(0).toUpperCase(),
 );
+
+function switchCurrency(next: 'THB' | 'USD') {
+  if (settings.value.currency === next) return;
+  setCurrency(next);
+  void nativePlatform.triggerHapticImpact('light');
+}
 
 function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value;
@@ -202,7 +217,7 @@ onMounted(async () => {
               :class="settings.currency === 'THB' ? 'currency-btn-active bg-[var(--color-accent)] text-white' : 'text-[var(--color-text-secondary)]'"
               :title="t('header.currencyThb')"
               :aria-label="t('header.currencyThb')"
-              @click="setCurrency('THB'); void refreshAll()"
+              @click="switchCurrency('THB')"
             >
               THB
             </button>
@@ -213,7 +228,7 @@ onMounted(async () => {
               :class="settings.currency === 'USD' ? 'currency-btn-active bg-[var(--color-accent)] text-white' : 'text-[var(--color-text-secondary)]'"
               :title="t('header.currencyUsd')"
               :aria-label="t('header.currencyUsd')"
-              @click="setCurrency('USD'); void refreshAll()"
+              @click="switchCurrency('USD')"
             >
               USD
             </button>
@@ -397,6 +412,19 @@ onMounted(async () => {
         >
           <span>{{ t('app.error.partialQuotes') }}</span>
           <UiAppButton id="local-quotes-retry-btn" size="xs" @click="refreshAll">
+            {{ t('common.retry') }}
+          </UiAppButton>
+        </section>
+
+        <!-- Cloud Partial Dividend Timeout Warning -->
+        <section
+          v-if="authState.portfolioSource === 'google_sheets' && dividendsError && !errorMessage"
+          id="dividends-load-warning"
+          role="status"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-financial-warning-border)] bg-[var(--color-financial-warning-soft)] px-4 py-2.5 text-xs text-[var(--color-financial-warning)]"
+        >
+          <span>{{ t('div.partialError') }}</span>
+          <UiAppButton id="dividends-retry-btn" size="xs" @click="refreshDividends">
             {{ t('common.retry') }}
           </UiAppButton>
         </section>

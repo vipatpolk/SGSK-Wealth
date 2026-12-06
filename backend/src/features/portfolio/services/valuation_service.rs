@@ -94,11 +94,14 @@ impl ValuationService {
                         return Ok(c);
                     }
 
+                    let total_start = std::time::Instant::now();
+                    let sheets_start = std::time::Instant::now();
                     let s_res = if tab_owned == "all" {
                         this.share_lot_service.fetch_all_sheets().await
                     } else {
                         this.share_lot_service.fetch_sheet(&tab_owned).await
                     };
+                    let sheets_ms = sheets_start.elapsed().as_millis() as u64;
 
                     if s_res.error.is_some() {
                         return Ok(ValuationBaseData {
@@ -139,18 +142,6 @@ impl ValuationService {
                         }
                     }
 
-                    let (mut p_map, ex_rate) = if !candidates.is_empty() {
-                        let (prices, rate_raw) = tokio::join!(
-                            this.price_port.fetch_quotes(&candidates),
-                            this.price_port.fetch_fx_rate("USD", "THB"),
-                        );
-                        let rate = if rate_raw > 0.0 { rate_raw } else { 1.0 };
-                        (prices, rate)
-                    } else {
-                        let rate = this.price_port.fetch_fx_rate("USD", "THB").await;
-                        (HashMap::new(), if rate > 0.0 { rate } else { 1.0 })
-                    };
-
                     let has_pvd = candidates.iter().any(|c| {
                         c.get("assetType").map(String::as_str) == Some("provident-fund")
                             || c.get("symbol")
@@ -158,9 +149,8 @@ impl ValuationService {
                                 .unwrap_or(false)
                     });
 
-                    let mut pvd_policies: HashMap<String, Map<String, Value>> = HashMap::new();
+                    let mut pvd_fund_names = Vec::new();
                     if has_pvd {
-                        let mut pvd_fund_names = Vec::new();
                         let mut seen_funds = HashSet::new();
                         for o_item in &s_res.summaries {
                             if let Some(fn_raw) = o_item.pvd_fund_name.as_deref() {
@@ -184,12 +174,48 @@ impl ValuationService {
                                 }
                             }
                         }
+                    }
 
-                        for fn_name in &pvd_fund_names {
-                            let pol = this.nav_port.fetch_pvd_policies(None, Some(fn_name)).await;
-                            pvd_policies.extend(pol);
+                    let market_start = std::time::Instant::now();
+                    let quotes_fut = async {
+                        if !candidates.is_empty() {
+                            let (prices, rate_raw) = tokio::join!(
+                                this.price_port.fetch_quotes(&candidates),
+                                this.price_port.fetch_fx_rate("USD", "THB"),
+                            );
+                            let rate = if rate_raw > 0.0 { rate_raw } else { 1.0 };
+                            (prices, rate)
+                        } else {
+                            let rate = this.price_port.fetch_fx_rate("USD", "THB").await;
+                            (HashMap::new(), if rate > 0.0 { rate } else { 1.0 })
                         }
+                    };
 
+                    let pvd_fut = async {
+                        if pvd_fund_names.is_empty() {
+                            return HashMap::new();
+                        }
+                        let mut handles = Vec::with_capacity(pvd_fund_names.len());
+                        for fn_name in &pvd_fund_names {
+                            let nav_port = Arc::clone(&this.nav_port);
+                            let name_owned = fn_name.clone();
+                            handles.push(tokio::spawn(async move {
+                                nav_port.fetch_pvd_policies(None, Some(&name_owned)).await
+                            }));
+                        }
+                        let mut policies = HashMap::new();
+                        for h in handles {
+                            if let Ok(pol) = h.await {
+                                policies.extend(pol);
+                            }
+                        }
+                        policies
+                    };
+
+                    let ((mut p_map, ex_rate), pvd_policies) = tokio::join!(quotes_fut, pvd_fut);
+                    let market_data_ms = market_start.elapsed().as_millis() as u64;
+
+                    if has_pvd {
                         for (sym_key, policy_info) in &pvd_policies {
                             let sec_name = clean_str(policy_info.get("name"))
                                 .or_else(|| default_pvd_name(sym_key).map(str::to_string))
@@ -215,6 +241,15 @@ impl ValuationService {
                             }
                         }
                     }
+
+                    let total_ms = total_start.elapsed().as_millis() as u64;
+                    tracing::info!(
+                        tab_id = %tab_owned,
+                        sheets_ms,
+                        market_data_ms,
+                        total_ms,
+                        "valuation_base_loaded"
+                    );
 
                     let val = ValuationBaseData {
                         sheet_result: s_res,

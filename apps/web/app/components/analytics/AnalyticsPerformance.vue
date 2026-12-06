@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import type { PortfolioPerformanceResponse } from '@sgsk-wealth/contracts';
-import { displaySymbol, getAssetColor, getAssetTypeLabel, getSymbolColor, getSymbolName } from '@sgsk-wealth/domain';
+import type { PortfolioDividendResponse, PortfolioPerformanceResponse } from '@sgsk-wealth/contracts';
+import {
+  calculateTotalReturnWithDividend,
+  displaySymbol,
+  getAssetColor,
+  getAssetTypeLabel,
+  getSymbolColor,
+  getSymbolName,
+} from '@sgsk-wealth/domain';
 
 type PerfSortField =
   | 'symbol'
@@ -13,6 +20,7 @@ type PerfSortField =
 
 const props = defineProps<{
   performance: PortfolioPerformanceResponse;
+  dividends?: PortfolioDividendResponse;
   timeframe: string;
   startDate: string;
   endDate: string;
@@ -70,6 +78,10 @@ function getStatusLabel(status?: string): string {
 }
 
 const perfSummary = computed(() => props.performance.summary);
+
+const returnWithDividend = computed(() =>
+  calculateTotalReturnWithDividend(perfSummary.value, props.dividends, props.startDate, props.endDate),
+);
 
 const assetTypePerformance = computed(() => {
   const fromApi = props.performance.assetTypePerformance || [];
@@ -226,8 +238,8 @@ function onSearchKeydown(event: KeyboardEvent) {
       />
     </div>
 
-    <!-- 5-Card KPI Strip -->
-    <div class="perf-summary-grid grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <!-- 6-Card KPI Strip -->
+    <div class="perf-summary-grid grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       <UiKpiStatCard
         class="perf-summary-card"
         :label="t('common.totalInvested')"
@@ -271,7 +283,7 @@ function onSearchKeydown(event: KeyboardEvent) {
         masked
       />
       <UiKpiStatCard
-        class="perf-summary-card perf-summary-card-highlight col-span-2 border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25 lg:col-span-1"
+        class="perf-summary-card"
         :label="t('common.totalReturn')"
         :value="formatSignedMoney(perfSummary?.totalReturn ?? 0, currency)"
         :subtext="formatPercent(perfSummary?.totalReturnPercent ?? 0)"
@@ -282,6 +294,23 @@ function onSearchKeydown(event: KeyboardEvent) {
         secondary-signed
         masked
       />
+      <UiKpiStatCard
+        class="perf-summary-card perf-summary-card-highlight border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25"
+        data-testid="perf-total-return-with-dividend"
+        :label="t('perf.totalReturnWithDividend')"
+        :value="formatSignedMoney(returnWithDividend.totalReturnWithDividend, currency)"
+        :subtext="formatPercent(returnWithDividend.totalReturnWithDividendPercent)"
+        :tone="returnWithDividend.totalReturnWithDividend >= 0 ? 'positive' : 'negative'"
+        :secondary-amount="returnWithDividend.totalReturnWithDividend"
+        :exchange-rate="exchangeRate"
+        :has-rate="hasRate"
+        secondary-signed
+        masked
+      >
+        <span class="privacy-mask text-[10px] text-[var(--color-text-muted)]">
+          {{ t('perf.inclNetDividends', { amount: formatMoney(returnWithDividend.netDividends, currency) }) }}
+        </span>
+      </UiKpiStatCard>
     </div>
 
     <!-- Middle Charts Row -->

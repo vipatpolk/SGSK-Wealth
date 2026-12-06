@@ -23,10 +23,10 @@ public class PerformanceSteps {
         return context.getPage();
     }
 
-    @Then("the performance summary grid should render 5 KPI cards")
-    public void verifyPerformanceSummaryGrid() {
+    @Then("the performance summary grid should render {int} KPI cards")
+    public void verifyPerformanceSummaryGrid(int expectedCount) {
         assertThat(performancePage.summaryGrid).isVisible();
-        assertThat(performancePage.summaryCards).hasCount(5);
+        assertThat(performancePage.summaryCards).hasCount(expectedCount);
     }
 
     @When("I select the performance date preset {string}")

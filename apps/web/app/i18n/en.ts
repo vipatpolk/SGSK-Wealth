@@ -473,6 +473,8 @@ export const en = {
   'perf.sort.currentValue': 'Current Value',
   'perf.sort.realizedPL': 'Realized P/L',
   'perf.sort.unrealizedPL': 'Unrealized P/L',
+  'perf.totalReturnWithDividend': 'Total Return (incl. Dividend)',
+  'perf.inclNetDividends': 'Incl. {amount} net div',
 
   // Dividend Component
   'div.title': 'Dividends & Passive Income',
@@ -546,6 +548,7 @@ export const en = {
   'div.matchingSymbols': 'Matching Symbols',
   'div.viewLedgerTitle': 'View dividend ledger records for {symbol}',
   'div.snapTooltip': 'Entitlement snapshot date',
+  'div.partialError': 'Dividend data timed out or failed to load. Other portfolio metrics are up to date.',
 
   // Transaction History
   'tx.selectAsset': 'Select Asset:',

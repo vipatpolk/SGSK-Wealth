@@ -25,6 +25,7 @@
       "entrypoint": "src/main.rs",
       "functions": {
         "src/main.rs": {
+          "maxDuration": 60,
           "excludeFiles": "{tests/**,target/**}"
         }
       },

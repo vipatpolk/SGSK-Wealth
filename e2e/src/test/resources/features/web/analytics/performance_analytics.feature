@@ -11,7 +11,7 @@ Feature: Investment Performance & Analytics Engine
   @smoke @TC-PRF-01
   Scenario: TC-PRF-01: Performance view renders summary KPI cards
     Then the performance analytics container should be visible
-    And the performance summary grid should render 5 KPI cards
+    And the performance summary grid should render 6 KPI cards
 
   @smoke @TC-PRF-02
   Scenario Outline: TC-PRF-02: Date range preset buttons trigger timeframe updates

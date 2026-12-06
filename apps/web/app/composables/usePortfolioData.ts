@@ -11,8 +11,14 @@ import {
   buildLocalDividendResponse,
   buildLocalHoldingsResponse,
   buildLocalPerformanceResponse,
+  convertAllocationResponseCurrency,
+  convertDividendResponseCurrency,
+  convertHoldingsResponseCurrency,
+  convertPerformanceResponseCurrency,
   processLocalTransactionsFifo,
 } from '@sgsk-wealth/domain';
+
+let inFlightRefresh: Promise<void> | null = null;
 
 export function usePortfolioData() {
   const { authState } = useAuth();
@@ -27,6 +33,8 @@ export function usePortfolioData() {
   const errorMessage = useState<string | null>('portfolio-error', () => null);
   const isUnauthorizedError = useState<boolean>('portfolio-unauth-error', () => false);
   const pricesError = useState<boolean>('portfolio-prices-error', () => false);
+  const dividendsLoading = useState<boolean>('portfolio-dividends-loading', () => false);
+  const dividendsError = useState<string | null>('portfolio-dividends-error', () => null);
   const pricesMap = useState<Map<string, PriceData>>('prices-map', () => new Map());
 
   const cloudHoldings = useState<PortfolioHoldingsResponse | null>('cloud-holdings', () => null);
@@ -41,6 +49,8 @@ export function usePortfolioData() {
       cloudDividends.value = null;
       cloudAllocation.value = null;
       cloudPerformance.value = null;
+      dividendsError.value = null;
+      dividendsLoading.value = false;
       if (source === 'google_sheets' && token) {
         void refreshAll();
       }
@@ -64,7 +74,11 @@ export function usePortfolioData() {
 
   const holdings = computed<PortfolioHoldingsResponse>(() => {
     if (authState.value.portfolioSource === 'google_sheets' && cloudHoldings.value) {
-      return cloudHoldings.value;
+      return convertHoldingsResponseCurrency(
+        cloudHoldings.value,
+        settings.value.currency,
+        exchangeRate.value,
+      );
     }
     return buildLocalHoldingsResponse(
       transactions.value,
@@ -88,7 +102,11 @@ export function usePortfolioData() {
 
   const dividends = computed<PortfolioDividendResponse>(() => {
     if (authState.value.portfolioSource === 'google_sheets' && cloudDividends.value) {
-      return cloudDividends.value;
+      return convertDividendResponseCurrency(
+        cloudDividends.value,
+        settings.value.currency,
+        exchangeRate.value,
+      );
     }
     return buildLocalDividendResponse(
       transactions.value,
@@ -157,7 +175,11 @@ export function usePortfolioData() {
 
   const allocation = computed<PortfolioAllocationResponse>(() => {
     if (authState.value.portfolioSource === 'google_sheets' && cloudAllocation.value) {
-      return cloudAllocation.value;
+      return convertAllocationResponseCurrency(
+        cloudAllocation.value,
+        settings.value.currency,
+        exchangeRate.value,
+      );
     }
     return buildLocalAllocationResponse(
       transactions.value,
@@ -171,7 +193,11 @@ export function usePortfolioData() {
 
   function getPerformance(timeframe = 'ALL', startDate = '', endDate = ''): PortfolioPerformanceResponse {
     if (authState.value.portfolioSource === 'google_sheets' && cloudPerformance.value) {
-      return cloudPerformance.value;
+      return convertPerformanceResponseCurrency(
+        cloudPerformance.value,
+        settings.value.currency,
+        exchangeRate.value,
+      );
     }
     return buildLocalPerformanceResponse(
       transactions.value,
@@ -185,67 +211,105 @@ export function usePortfolioData() {
     );
   }
 
-  async function refreshAll() {
-    loading.value = true;
-    errorMessage.value = null;
-    isUnauthorizedError.value = false;
+  async function refreshDividends() {
+    if (authState.value.portfolioSource !== 'google_sheets' || !authState.value.accessToken) return;
+    dividendsLoading.value = true;
+    dividendsError.value = null;
     try {
-      if (authState.value.backendError) {
-        await useAuth().refreshSession();
-      }
-      if (authState.value.backendError) {
-        errorMessage.value = authState.value.backendError;
-        return;
-      }
-      await refreshExchangeRate();
-      if (authState.value.portfolioSource === 'google_sheets' && authState.value.accessToken) {
-        const authOpts = {
-          bearerToken: authState.value.accessToken,
-          userId: authState.value.userId,
-        };
-        const curr = settings.value.currency;
-        const tab = activeTab.value;
-        const allocBody = settings.value.targetAllocations
-          ? { targetAllocation: settings.value.targetAllocations }
-          : {};
-        const [h, d, a, p] = await Promise.all([
-          request<PortfolioHoldingsResponse>('/portfolio/holdings', {
-            ...authOpts,
-            query: { tab_id: tab, currency: curr },
-          }),
-          request<PortfolioDividendResponse>('/portfolio/dividend', {
-            ...authOpts,
-            query: { tab_id: tab, currency: curr },
-          }),
-          request<PortfolioAllocationResponse>('/portfolio/allocation', {
-            ...authOpts,
-            method: 'POST',
-            body: allocBody,
-            query: { currency: curr },
-          }),
-          request<PortfolioPerformanceResponse>('/portfolio/performance', {
-            ...authOpts,
-            query: { timeframe: 'ALL', currency: curr },
-          }),
-        ]);
-        cloudHoldings.value = h;
-        cloudDividends.value = d;
-        cloudAllocation.value = a;
-        cloudPerformance.value = p;
-        if (h.exchangeRate > 0) {
-          exchangeRate.value = h.exchangeRate;
-          hasRate.value = true;
-        }
-      } else {
-        await refreshLocalPrices();
-      }
+      cloudDividends.value = await request<PortfolioDividendResponse>('/portfolio/dividend', {
+        bearerToken: authState.value.accessToken,
+        userId: authState.value.userId,
+        query: { tab_id: activeTab.value, currency: settings.value.currency },
+        timeoutMs: 45000,
+      });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to load portfolio data';
-      errorMessage.value = msg;
-      isUnauthorizedError.value = /401|unauthorized|expired/i.test(msg);
+      dividendsError.value = err instanceof Error ? err.message : 'Unable to load dividend data';
     } finally {
-      loading.value = false;
+      dividendsLoading.value = false;
     }
+  }
+
+  async function refreshAll() {
+    if (inFlightRefresh) {
+      return inFlightRefresh;
+    }
+
+    const run = async () => {
+      loading.value = true;
+      errorMessage.value = null;
+      isUnauthorizedError.value = false;
+      dividendsError.value = null;
+      try {
+        if (authState.value.backendError) {
+          await useAuth().refreshSession();
+        }
+        if (authState.value.backendError) {
+          errorMessage.value = authState.value.backendError;
+          return;
+        }
+        if (authState.value.portfolioSource === 'google_sheets' && authState.value.accessToken) {
+          const authOpts = {
+            bearerToken: authState.value.accessToken,
+            userId: authState.value.userId,
+          };
+          const curr = settings.value.currency;
+          const tab = activeTab.value;
+          const allocBody = settings.value.targetAllocations
+            ? { targetAllocation: settings.value.targetAllocations }
+            : {};
+
+          // Warm valuation_base cache once before fanning out allocation, performance, and dividends.
+          const h = await request<PortfolioHoldingsResponse>('/portfolio/holdings', {
+            ...authOpts,
+            query: { tab_id: tab, currency: curr },
+            timeoutMs: 30000,
+          });
+          cloudHoldings.value = h;
+          if (h.exchangeRate > 0) {
+            exchangeRate.value = h.exchangeRate;
+            hasRate.value = true;
+          }
+
+          const dividendsPromise = refreshDividends();
+          const [allocRes, perfRes] = await Promise.allSettled([
+            request<PortfolioAllocationResponse>('/portfolio/allocation', {
+              ...authOpts,
+              method: 'POST',
+              body: allocBody,
+              query: { currency: curr },
+              timeoutMs: 25000,
+            }),
+            request<PortfolioPerformanceResponse>('/portfolio/performance', {
+              ...authOpts,
+              query: { timeframe: 'ALL', currency: curr },
+              timeoutMs: 25000,
+            }),
+          ]);
+
+          if (allocRes.status === 'fulfilled') {
+            cloudAllocation.value = allocRes.value;
+          }
+          if (perfRes.status === 'fulfilled') {
+            cloudPerformance.value = perfRes.value;
+          }
+          void dividendsPromise;
+        } else {
+          await refreshExchangeRate();
+          await refreshLocalPrices();
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to load portfolio data';
+        errorMessage.value = msg;
+        isUnauthorizedError.value = /401|unauthorized|expired/i.test(msg);
+      } finally {
+        loading.value = false;
+      }
+    };
+
+    inFlightRefresh = run().finally(() => {
+      inFlightRefresh = null;
+    });
+    return inFlightRefresh;
   }
 
   async function refreshPerformance(timeframe: string, startDate = '', endDate = '') {
@@ -275,12 +339,15 @@ export function usePortfolioData() {
     loading,
     errorMessage,
     isUnauthorizedError,
+    dividendsLoading,
+    dividendsError,
     holdings,
     transactionSummaries,
     dividends,
     allocation,
     getPerformance,
     refreshPerformance,
+    refreshDividends,
     refreshAll,
   };
 }
