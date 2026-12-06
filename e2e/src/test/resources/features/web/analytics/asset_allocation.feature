@@ -31,7 +31,7 @@ Feature: Target Asset Allocation & Rebalancing Engine
   @TC-ALC-05
   Scenario: TC-ALC-05: Analytics Overview sub-tab displays executive KPI cards
     When I switch to the Analytics Overview sub-tab
-    Then the analytics overview grid should display 5 KPI cards
+    Then the analytics overview grid should display 6 KPI cards
 
   @smoke @TC-ALC-06
   Scenario Outline: TC-ALC-06: Allocation drill-down displays localized asset names in <Language>

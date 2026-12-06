@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { displaySymbol, getAssetColor, getSymbolName, normalizeAssetType } from '@sgsk-wealth/domain';
 
+const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
+useSeoMeta({
+  title: 'Dividend Analytics & Yield on Cost — SGSK Wealth',
+  description:
+    'Track net and gross dividend income, withholding taxes, monthly cashflow timelines, and portfolio yield on cost.',
+  ogTitle: 'Dividend Analytics & Yield on Cost — SGSK Wealth',
+  ogDescription:
+    'Track net and gross dividend income, withholding taxes, monthly cashflow timelines, and portfolio yield on cost.',
+  ogUrl: `${siteUrl}/dividends`,
+});
+useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/dividends` }] });
+
 const { t } = useI18n();
 const { settings } = useUserSettings();
 const { dividends, exchangeRate, hasRate } = usePortfolioData();

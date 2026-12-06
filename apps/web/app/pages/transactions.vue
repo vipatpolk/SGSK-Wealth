@@ -9,6 +9,18 @@ import {
   resolveSymbolName,
 } from '@sgsk-wealth/domain';
 
+const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
+useSeoMeta({
+  title: 'Transaction History & Ledger — SGSK Wealth',
+  description:
+    'Browse, filter, and export buy, sell, and exchange transaction history with running cost basis and realized P&L.',
+  ogTitle: 'Transaction History & Ledger — SGSK Wealth',
+  ogDescription:
+    'Browse, filter, and export buy, sell, and exchange transaction history with running cost basis and realized P&L.',
+  ogUrl: `${siteUrl}/transactions`,
+});
+useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/transactions` }] });
+
 const route = useRoute();
 const { t } = useI18n();
 const { settings } = useUserSettings();

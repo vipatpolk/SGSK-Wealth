@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const route = useRoute();
-const { settings, syncOnSignIn, setCurrency, setLanguage, togglePrivacyMode } = useUserSettings();
+const { settings, hydrateFromStorage: hydrateUserSettings, syncOnSignIn, setCurrency, setLanguage, togglePrivacyMode } = useUserSettings();
 
 useHead(() => ({
   htmlAttrs: {
@@ -13,7 +13,7 @@ useHead(() => ({
 
 const { t } = useI18n();
 const { authState, refreshSession, openAuthModal, signOut } = useAuth();
-const { transactions, resetToSample } = useLocalPortfolio();
+const { transactions, hydrateFromStorage: hydrateLocalPortfolio, resetToSample } = useLocalPortfolio();
 const {
   exchangeRate,
   hasRate,
@@ -81,6 +81,8 @@ watch(
 );
 
 onMounted(async () => {
+  hydrateUserSettings();
+  hydrateLocalPortfolio();
   void nativePlatform.hideSplashScreen();
   void nativePlatform.registerBackButtonHandler(() => {
     if (showSettings.value) {
@@ -99,14 +101,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <LoadingScreen
-    v-if="!authState.initialized"
-    :status-tag="t('loading.module')"
-    title="SGSK Wealth"
-    :subtitle="t('settings.syncSyncing')"
-  />
-
-  <AuthScreen v-else-if="authState.showAuthModal" />
+  <AuthScreen v-if="authState.showAuthModal" />
 
   <div v-else class="app-workspace-shell min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
     <!-- Collapsible Left Rail (Desktop lg+) & Fixed Bottom Tab Bar (Mobile < lg) -->

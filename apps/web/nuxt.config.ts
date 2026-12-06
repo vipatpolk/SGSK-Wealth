@@ -33,9 +33,10 @@ const pickPublicEnv = (...keys: string[]): string => {
 
 const backendApiKey =
   process.env.NODE_ENV !== 'production' ? pickPublicEnv('BACKEND_API_KEY') : '';
+const siteUrl = (pickPublicEnv('NUXT_PUBLIC_SITE_URL') || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
 
 export default defineNuxtConfig({
-  ssr: false,
+  ssr: true,
   compatibilityDate: '2025-07-15',
   devtools: { enabled: false },
   experimental: {
@@ -44,6 +45,7 @@ export default defineNuxtConfig({
   app: {
     buildAssetsDir: 'assets',
     head: {
+      htmlAttrs: { lang: 'en' },
       title: 'SGSK Wealth — Investment Portfolio & Wealth Analytics',
       meta: [
         {
@@ -51,6 +53,24 @@ export default defineNuxtConfig({
           content:
             'SGSK Wealth: Comprehensive investment portfolio tracking, FIFO share lot accounting, dividend analytics, and wealth compounding tools.',
         },
+        { name: 'robots', content: 'index, follow' },
+        { property: 'og:type', content: 'website' },
+        { property: 'og:site_name', content: 'SGSK Wealth' },
+        { property: 'og:title', content: 'SGSK Wealth — Investment Portfolio & Wealth Analytics' },
+        {
+          property: 'og:description',
+          content:
+            'SGSK Wealth: Comprehensive investment portfolio tracking, FIFO share lot accounting, dividend analytics, and wealth compounding tools.',
+        },
+        { property: 'og:image', content: `${siteUrl}/icon-512.png` },
+        { name: 'twitter:card', content: 'summary' },
+        { name: 'twitter:title', content: 'SGSK Wealth — Investment Portfolio & Wealth Analytics' },
+        {
+          name: 'twitter:description',
+          content:
+            'SGSK Wealth: Comprehensive investment portfolio tracking, FIFO share lot accounting, dividend analytics, and wealth compounding tools.',
+        },
+        { name: 'twitter:image', content: `${siteUrl}/icon-512.png` },
         {
           name: 'viewport',
           content: 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0, viewport-fit=cover',
@@ -76,9 +96,21 @@ export default defineNuxtConfig({
   vite: {
     plugins: [tailwindcss()],
   },
-  ...(process.env.NODE_ENV !== 'production'
-    ? {
-        nitro: {
+  nitro: {
+    prerender: {
+      crawlLinks: true,
+      routes: [
+        '/',
+        '/holdings',
+        '/analytics',
+        '/dividends',
+        '/transactions',
+        '/tools',
+        '/auth/callback',
+      ],
+    },
+    ...(process.env.NODE_ENV !== 'production'
+      ? {
           devProxy: {
             '/api/v1': {
               target: 'http://127.0.0.1:8000/api/v1',
@@ -91,11 +123,12 @@ export default defineNuxtConfig({
               headers: backendApiKey ? { 'X-API-Key': backendApiKey } : undefined,
             },
           },
-        },
-      }
-    : {}),
+        }
+      : {}),
+  },
   runtimeConfig: {
     public: {
+      siteUrl,
       apiBaseUrl: pickPublicEnv('NUXT_PUBLIC_API_BASE_URL') || '/api/v1',
       nativeApiBaseUrl:
         pickPublicEnv('NUXT_PUBLIC_NATIVE_API_BASE_URL') ||

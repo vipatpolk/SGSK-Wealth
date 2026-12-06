@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { ClosedPortfolioPosition, PortfolioPosition } from '@sgsk-wealth/contracts';
-import { filterAndSortClosedPositions, filterAndSortOpenPositions } from '../holdings-filter.utils';
+import type { ClosedPortfolioPosition, PortfolioHoldingsResponse, PortfolioPosition } from '@sgsk-wealth/contracts';
+import { filterAndSortClosedPositions, filterAndSortOpenPositions, filterHoldingsByTab } from '../holdings-filter.utils';
 
 function makeOpenPos(overrides: Partial<PortfolioPosition>): PortfolioPosition {
   return {
@@ -99,5 +99,59 @@ describe('holdings-filter.utils', () => {
       'asc',
     );
     expect(unfilteredOnAllTab.map((c) => c.symbol)).toEqual(['AOT.BK', 'AAPL']);
+  });
+
+  it('filterHoldingsByTab returns unfiltered holdings for "all" and scopes positions and summary for specific tabs', () => {
+    const baseHoldings: PortfolioHoldingsResponse = {
+      currency: 'USD',
+      exchangeRate: 35,
+      tabId: 'all',
+      summary: {
+        totalInvested: 3000,
+        totalValue: 3500,
+        openInvested: 3000,
+        closedInvested: 1500,
+        totalUnrealizedPL: 500,
+        totalUnrealizedPLPercent: 16.67,
+        totalRealizedPL: 400,
+        totalRealizedPLPercent: 26.67,
+        totalReturn: 900,
+        totalReturnPercent: 20,
+      },
+      openPositions: [
+        makeOpenPos({ symbol: 'AAPL', assetType: 'us-stock', totalCost: 1000, holdingValue: 1200, unrealizedPL: 200 }),
+        makeOpenPos({ symbol: 'PTT.BK', assetType: 'thai-stock', totalCost: 2000, holdingValue: 2300, unrealizedPL: 300 }),
+      ],
+      closedPositions: [
+        makeClosedPos({ symbol: 'MSFT', assetType: 'us-stock', totalCost: 1000, totalProceeds: 1300, realizedPL: 300 }),
+        makeClosedPos({ symbol: 'AOT.BK', assetType: 'thai-stock', totalCost: 500, totalProceeds: 600, realizedPL: 100 }),
+      ],
+    };
+
+    expect(filterHoldingsByTab(baseHoldings, 'all')).toBe(baseHoldings);
+
+    const usOnly = filterHoldingsByTab(baseHoldings, 'us-stock');
+    expect(usOnly.tabId).toBe('us-stock');
+    expect(usOnly.openPositions.map((p) => p.symbol)).toEqual(['AAPL']);
+    expect(usOnly.closedPositions.map((p) => p.symbol)).toEqual(['MSFT']);
+    expect(usOnly.summary.openInvested).toBe(1000);
+    expect(usOnly.summary.totalInvested).toBe(1000);
+    expect(usOnly.summary.totalValue).toBe(1200);
+    expect(usOnly.summary.totalUnrealizedPL).toBe(200);
+    expect(usOnly.summary.totalUnrealizedPLPercent).toBeCloseTo(20);
+    expect(usOnly.summary.closedInvested).toBe(1000);
+    expect(usOnly.summary.totalRealizedPL).toBe(300);
+    expect(usOnly.summary.totalRealizedPLPercent).toBeCloseTo(30);
+    expect(usOnly.summary.totalReturn).toBe(500);
+    expect(usOnly.summary.totalReturnPercent).toBeCloseTo(25);
+
+    const closedOnly = filterHoldingsByTab(baseHoldings, 'closed-position');
+    expect(closedOnly.tabId).toBe('closed-position');
+    expect(closedOnly.openPositions).toEqual([]);
+    expect(closedOnly.closedPositions.map((p) => p.symbol)).toEqual(['MSFT', 'AOT.BK']);
+    expect(closedOnly.summary.totalInvested).toBe(1500);
+    expect(closedOnly.summary.closedInvested).toBe(1500);
+    expect(closedOnly.summary.totalValue).toBe(0);
+    expect(closedOnly.summary.totalRealizedPL).toBe(400);
   });
 });

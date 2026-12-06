@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { displaySymbol, getAssetColor, getAssetType, getAssetTypeLabel, getSymbolName } from '@sgsk-wealth/domain';
 
+const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
+useSeoMeta({
+  title: 'Dashboard — SGSK Wealth',
+  description:
+    'Executive investment portfolio dashboard with real-time net worth, asset allocation, top movers, provident fund summary, and recent trades.',
+  ogTitle: 'Dashboard — SGSK Wealth',
+  ogDescription:
+    'Executive investment portfolio dashboard with real-time net worth, asset allocation, top movers, provident fund summary, and recent trades.',
+  ogUrl: `${siteUrl}/`,
+});
+useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/` }] });
+
 const { t } = useI18n();
 const { settings } = useUserSettings();
 const { holdings, dividends, allocation, transactionSummaries, exchangeRate, hasRate, refreshAll } = usePortfolioData();

@@ -14,22 +14,28 @@ function buildInitialTransactions(): LocalTransaction[] {
 }
 
 export function useLocalPortfolio() {
-  const transactions = useState<LocalTransaction[]>('local-portfolio-txs', () => {
+  const transactions = useState<LocalTransaction[]>('local-portfolio-txs', () => []);
+  const hydrated = useState<boolean>('local-portfolio-hydrated', () => false);
+
+  function hydrateFromStorage() {
+    if (hydrated.value || typeof window === 'undefined') return;
+    hydrated.value = true;
+
     if (typeof localStorage !== 'undefined') {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed)) return parsed;
+          if (Array.isArray(parsed)) {
+            transactions.value = parsed;
+            return;
+          }
         }
       } catch {
-        // Fallback to sample transactions
+        // Ignore malformed localStorage
       }
     }
-    return [];
-  });
 
-  if (import.meta.client) {
     void useNativePlatform()
       .getPreference(STORAGE_KEY)
       .then((nativeRaw) => {
@@ -121,6 +127,7 @@ export function useLocalPortfolio() {
 
   return {
     transactions,
+    hydrateFromStorage,
     addTransaction,
     updateTransaction,
     removeTransaction,

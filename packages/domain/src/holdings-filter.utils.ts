@@ -1,4 +1,4 @@
-import type { ClosedPortfolioPosition, PortfolioPosition } from '@sgsk-wealth/contracts';
+import type { ClosedPortfolioPosition, PortfolioHoldingsResponse, PortfolioPosition } from '@sgsk-wealth/contracts';
 import { getAssetType } from './format.utils';
 
 export type HoldingsSortDirection = 'asc' | 'desc';
@@ -137,4 +137,56 @@ export function filterAndSortClosedPositions(
   });
 
   return list;
+}
+
+/**
+ * Derive a tab-scoped PortfolioHoldingsResponse from an unfiltered holdings response.
+ */
+export function filterHoldingsByTab(
+  holdings: PortfolioHoldingsResponse,
+  tabId: string = 'all',
+): PortfolioHoldingsResponse {
+  if (!tabId || tabId === 'all') {
+    return holdings;
+  }
+
+  const isClosedTab = tabId === 'closed-position';
+  const openPositions = isClosedTab
+    ? []
+    : holdings.openPositions.filter((p) => getAssetType(p.assetType, p.symbol) === tabId);
+  const closedPositions = isClosedTab
+    ? holdings.closedPositions
+    : holdings.closedPositions.filter((p) => getAssetType(p.assetType, p.symbol) === tabId);
+
+  const openInvested = openPositions.reduce((acc, p) => acc + p.totalCost, 0);
+  const totalValue = openPositions.reduce((acc, p) => acc + p.holdingValue, 0);
+  const closedInvested = closedPositions.reduce((acc, p) => acc + p.totalCost, 0);
+  const totalRealizedPL = closedPositions.reduce((acc, p) => acc + p.realizedPL, 0);
+
+  const totalUnrealizedPL = totalValue - openInvested;
+  const totalUnrealizedPLPercent = openInvested > 0 ? (totalUnrealizedPL / openInvested) * 100 : 0;
+  const totalRealizedPLPercent = closedInvested > 0 ? (totalRealizedPL / closedInvested) * 100 : 0;
+  const totalInvested = isClosedTab ? closedInvested : openInvested;
+  const totalReturn = totalUnrealizedPL + totalRealizedPL;
+  const denom = openInvested + closedInvested;
+  const totalReturnPercent = denom > 0 ? (totalReturn / denom) * 100 : 0;
+
+  return {
+    ...holdings,
+    tabId,
+    summary: {
+      totalInvested,
+      totalValue,
+      openInvested,
+      closedInvested,
+      totalUnrealizedPL,
+      totalUnrealizedPLPercent,
+      totalRealizedPL,
+      totalRealizedPLPercent,
+      totalReturn,
+      totalReturnPercent,
+    },
+    openPositions,
+    closedPositions,
+  };
 }

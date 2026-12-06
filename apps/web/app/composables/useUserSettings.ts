@@ -40,30 +40,31 @@ function applySettingsToDom(s: NuxtUserSettings) {
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function useUserSettings() {
-  const settings = useState<NuxtUserSettings>('user-settings', () => {
+  const settings = useState<NuxtUserSettings>('user-settings', () => ({ ...DEFAULT_SETTINGS }));
+  const hydrated = useState<boolean>('user-settings-hydrated', () => false);
+  const syncStatus = useState<SettingsSyncStatus>('user-settings-sync', () => 'local');
+
+  function hydrateFromStorage() {
+    if (hydrated.value || typeof window === 'undefined') return;
+    hydrated.value = true;
     if (typeof localStorage !== 'undefined') {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
-          return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+          settings.value = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+        } else {
+          const legacyTheme = localStorage.getItem('sgsk_wealth_theme') as AppTheme | null;
+          const legacyLang = localStorage.getItem('sgsk_wealth_lang') as AppLang | null;
+          settings.value = {
+            ...DEFAULT_SETTINGS,
+            ...(legacyTheme ? { theme: legacyTheme } : {}),
+            ...(legacyLang ? { language: legacyLang } : {}),
+          };
         }
-        const legacyTheme = localStorage.getItem('sgsk_wealth_theme') as AppTheme | null;
-        const legacyLang = localStorage.getItem('sgsk_wealth_lang') as AppLang | null;
-        return {
-          ...DEFAULT_SETTINGS,
-          ...(legacyTheme ? { theme: legacyTheme } : {}),
-          ...(legacyLang ? { language: legacyLang } : {}),
-        };
       } catch {
         // Ignore malformed localStorage
       }
     }
-    return { ...DEFAULT_SETTINGS };
-  });
-
-  const syncStatus = useState<SettingsSyncStatus>('user-settings-sync', () => 'local');
-
-  if (typeof document !== 'undefined') {
     applySettingsToDom(settings.value);
   }
 
@@ -209,6 +210,7 @@ export function useUserSettings() {
   return {
     settings,
     syncStatus,
+    hydrateFromStorage,
     syncOnSignIn,
     setCurrency,
     toggleCurrency,

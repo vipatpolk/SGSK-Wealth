@@ -1,17 +1,26 @@
 <script setup lang="ts">
 import type {
   PortfolioAllocationResponse,
+  PortfolioDividendResponse,
   PortfolioPerformanceResponse,
   PortfolioPosition,
   PortfolioSummary,
 } from '@sgsk-wealth/contracts';
-import { convertCurrency, displaySymbol, getAssetColor, getAssetTypeLabel, getSymbolColor } from '@sgsk-wealth/domain';
+import {
+  calculateTotalReturnWithDividend,
+  convertCurrency,
+  displaySymbol,
+  getAssetColor,
+  getAssetTypeLabel,
+  getSymbolColor,
+} from '@sgsk-wealth/domain';
 
 const props = defineProps<{
   holdingsSummary: PortfolioSummary;
   openPositions: PortfolioPosition[];
   allocation: PortfolioAllocationResponse;
   performance: PortfolioPerformanceResponse;
+  dividends?: PortfolioDividendResponse;
   currency: string;
   exchangeRate: number;
   hasRate: boolean;
@@ -22,6 +31,10 @@ const emit = defineEmits<{
 }>();
 
 const { t, language } = useI18n();
+
+const returnWithDividend = computed(() =>
+  calculateTotalReturnWithDividend(props.holdingsSummary, props.dividends),
+);
 
 const allocSlices = computed(() =>
   props.allocation.recommendations
@@ -114,8 +127,8 @@ const topLosers = computed(() =>
 
 <template>
   <div id="analytics-overview-pane" class="space-y-4">
-    <!-- 5-Card KPI Strip -->
-    <div class="overview-kpi-grid grid grid-cols-2 gap-3 lg:grid-cols-5">
+    <!-- 6-Card KPI Strip -->
+    <div class="overview-kpi-grid grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
       <UiKpiStatCard
         class="overview-kpi-card"
         :label="t('common.totalInvested')"
@@ -159,7 +172,7 @@ const topLosers = computed(() =>
         masked
       />
       <UiKpiStatCard
-        class="overview-kpi-card kpi-card-highlight col-span-2 border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25 lg:col-span-1"
+        class="overview-kpi-card"
         :label="t('common.totalReturn')"
         :value="formatSignedMoney(holdingsSummary.totalReturn, currency)"
         :subtext="formatPercent(holdingsSummary.totalReturnPercent)"
@@ -170,6 +183,23 @@ const topLosers = computed(() =>
         secondary-signed
         masked
       />
+      <UiKpiStatCard
+        class="overview-kpi-card kpi-card-highlight border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25"
+        data-testid="overview-total-return-with-dividend"
+        :label="t('perf.totalReturnWithDividend')"
+        :value="formatSignedMoney(returnWithDividend.totalReturnWithDividend, currency)"
+        :subtext="formatPercent(returnWithDividend.totalReturnWithDividendPercent)"
+        :tone="returnWithDividend.totalReturnWithDividend >= 0 ? 'positive' : 'negative'"
+        :secondary-amount="returnWithDividend.totalReturnWithDividend"
+        :exchange-rate="exchangeRate"
+        :has-rate="hasRate"
+        secondary-signed
+        masked
+      >
+        <span class="privacy-mask text-[10px] text-[var(--color-text-muted)]">
+          {{ t('perf.inclNetDividends', { amount: formatMoney(returnWithDividend.netDividends, currency) }) }}
+        </span>
+      </UiKpiStatCard>
     </div>
 
     <!-- Mid Row: Asset Distribution & Returns by Asset Class (+ Currency Exposure) -->

@@ -3,6 +3,7 @@ import type { PortfolioPosition } from '@sgsk-wealth/contracts';
 import {
   convertCurrency,
   displaySymbol,
+  filterHoldingsByTab,
   getAssetColor,
   getPriceFormat,
   getQuantityFormat,
@@ -11,11 +12,24 @@ import {
   getUnitLabel,
 } from '@sgsk-wealth/domain';
 
+const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
+useSeoMeta({
+  title: 'Holdings & FIFO Share Lots — SGSK Wealth',
+  description:
+    'Track open and closed investment positions across US stocks, Thai stocks, crypto, mutual funds, bonds, and provident funds with FIFO lot accounting.',
+  ogTitle: 'Holdings & FIFO Share Lots — SGSK Wealth',
+  ogDescription:
+    'Track open and closed investment positions across US stocks, Thai stocks, crypto, mutual funds, bonds, and provident funds with FIFO lot accounting.',
+  ogUrl: `${siteUrl}/holdings`,
+});
+useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/holdings` }] });
+
 const route = useRoute();
 const { t } = useI18n();
 const { settings } = useUserSettings();
-const { activeTab, holdings, loading, exchangeRate, hasRate, refreshAll } = usePortfolioData();
+const { holdings, loading, exchangeRate, hasRate, refreshAll } = usePortfolioData();
 
+const activeTab = ref<string>('all');
 const searchQuery = ref('');
 const sortBy = ref<'symbol' | 'totalCost' | 'avgCost' | 'value' | 'pl'>('value');
 const sortDir = ref<'asc' | 'desc'>('desc');
@@ -45,15 +59,13 @@ const sortOptions = [
 watch(
   () => [route.query.tab, route.query.symbol] as const,
   ([tab, sym]) => {
-    if (typeof tab === 'string' && tab) activeTab.value = tab;
+    activeTab.value = typeof tab === 'string' && tab ? tab : 'all';
     if (typeof sym === 'string' && sym) searchQuery.value = sym;
   },
   { immediate: true },
 );
 
-watch(activeTab, () => {
-  void refreshAll();
-});
+const tabHoldings = computed(() => filterHoldingsByTab(holdings.value, activeTab.value));
 
 function posName(pos: { symbol: string; name: string; nameTh?: string; assetType: string }) {
   return getSymbolName(pos.symbol, pos.name, settings.value.language, pos.nameTh, pos.assetType) || pos.name;
@@ -61,7 +73,7 @@ function posName(pos: { symbol: string; name: string; nameTh?: string; assetType
 
 const searchAutocompleteItems = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
-  const source = activeTab.value === 'closed-position' ? holdings.value.closedPositions : holdings.value.openPositions;
+  const source = activeTab.value === 'closed-position' ? tabHoldings.value.closedPositions : tabHoldings.value.openPositions;
   if (!q) return [];
   return source
     .filter((p) => {
@@ -80,7 +92,7 @@ const searchAutocompleteItems = computed(() => {
     }));
 });
 
-const summary = computed(() => holdings.value.summary);
+const summary = computed(() => tabHoldings.value.summary);
 
 const tabCounts = computed<Record<string, number>>(() => {
   const counts: Record<string, number> = {
@@ -94,7 +106,7 @@ const tabCounts = computed<Record<string, number>>(() => {
 });
 
 const totalLotsCount = computed(() =>
-  holdings.value.openPositions
+  tabHoldings.value.openPositions
     .filter((p) => p.assetType !== 'provident-fund')
     .reduce((acc, p) => acc + (p.lots?.length || 0), 0),
 );
@@ -169,7 +181,7 @@ function formatPosPrice(price: number, pos: PortfolioPosition): string {
 
 const filteredOpen = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
-  const list = holdings.value.openPositions.filter(
+  const list = tabHoldings.value.openPositions.filter(
     (p) =>
       !q ||
       p.symbol.toLowerCase().includes(q) ||
@@ -193,11 +205,11 @@ const pvdPositions = computed(() =>
 
 const closedAssetTypeOptions = computed(() => {
   const counts = new Map<string, number>();
-  for (const p of holdings.value.closedPositions) {
+  for (const p of tabHoldings.value.closedPositions) {
     counts.set(p.assetType, (counts.get(p.assetType) ?? 0) + 1);
   }
   return [
-    { id: 'all', label: t('asset.all'), count: holdings.value.closedPositions.length },
+    { id: 'all', label: t('asset.all'), count: tabHoldings.value.closedPositions.length },
     { id: 'us-stock', label: t('asset.usStock'), count: counts.get('us-stock') ?? 0 },
     { id: 'thai-stock', label: t('asset.thaiStock'), count: counts.get('thai-stock') ?? 0 },
     { id: 'crypto', label: t('asset.crypto'), count: counts.get('crypto') ?? 0 },
@@ -208,7 +220,7 @@ const closedAssetTypeOptions = computed(() => {
 
 const filteredClosed = computed(() => {
   const q = searchQuery.value.trim().toLowerCase();
-  return holdings.value.closedPositions.filter((p) => {
+  return tabHoldings.value.closedPositions.filter((p) => {
     if (selectedClosedAssetType.value !== 'all' && p.assetType !== selectedClosedAssetType.value) return false;
     if (
       q &&
@@ -330,7 +342,7 @@ function collapseAll() {
         <div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <UiKpiStatCard :label="t('dash.investedCapital')" :value="formatMoney(summary.totalInvested, settings.currency)" :secondary-amount="summary.totalInvested" :exchange-rate="exchangeRate" :has-rate="hasRate" masked />
           <UiKpiStatCard :label="t('holdings.realizedReturn')" :value="formatSignedMoney(summary.totalRealizedPL, settings.currency)" :tone="summary.totalRealizedPL >= 0 ? 'positive' : 'negative'" :secondary-amount="summary.totalRealizedPL" :exchange-rate="exchangeRate" :has-rate="hasRate" secondary-signed masked />
-          <UiKpiStatCard :label="t('holdings.openPositions')" :value="String(holdings.openPositions.length)" :subtext="t('holdings.symbolsOpenClosed', { open: holdings.openPositions.length, closed: holdings.closedPositions.length })" />
+          <UiKpiStatCard :label="t('holdings.openPositions')" :value="String(tabHoldings.openPositions.length)" :subtext="t('holdings.symbolsOpenClosed', { open: tabHoldings.openPositions.length, closed: tabHoldings.closedPositions.length })" />
           <UiKpiStatCard :label="t('holdings.totalLots')" :value="String(totalLotsCount)" :subtext="t('holdings.lotsUnit')" />
         </div>
       </div>

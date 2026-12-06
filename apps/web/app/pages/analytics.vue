@@ -1,4 +1,16 @@
 <script setup lang="ts">
+const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
+useSeoMeta({
+  title: 'Portfolio Analytics & Performance — SGSK Wealth',
+  description:
+    'Analyze portfolio asset allocation, target rebalancing drift, and time-weighted investment performance across asset classes.',
+  ogTitle: 'Portfolio Analytics & Performance — SGSK Wealth',
+  ogDescription:
+    'Analyze portfolio asset allocation, target rebalancing drift, and time-weighted investment performance across asset classes.',
+  ogUrl: `${siteUrl}/analytics`,
+});
+useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/analytics` }] });
+
 const route = useRoute();
 const { t } = useI18n();
 const { settings } = useUserSettings();
@@ -87,6 +99,7 @@ const performance = computed(() => getPerformance(timeframe.value, startDate.val
       :open-positions="holdings.openPositions"
       :allocation="allocation"
       :performance="performance"
+      :dividends="dividends"
       :currency="settings.currency"
       :exchange-rate="exchangeRate"
       :has-rate="hasRate"

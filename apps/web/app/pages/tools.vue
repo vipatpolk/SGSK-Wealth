@@ -1,4 +1,16 @@
 <script setup lang="ts">
+const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
+useSeoMeta({
+  title: 'Wealth Calculators & Rebalance Planner — SGSK Wealth',
+  description:
+    'Interactive average cost calculator, time value of money (TVM) compounding calculator, and portfolio rebalance planner.',
+  ogTitle: 'Wealth Calculators & Rebalance Planner — SGSK Wealth',
+  ogDescription:
+    'Interactive average cost calculator, time value of money (TVM) compounding calculator, and portfolio rebalance planner.',
+  ogUrl: `${siteUrl}/tools`,
+});
+useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/tools` }] });
+
 const route = useRoute();
 const { t } = useI18n();
 

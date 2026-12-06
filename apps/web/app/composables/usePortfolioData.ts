@@ -28,7 +28,6 @@ export function usePortfolioData() {
 
   const exchangeRate = useState<number>('fx-usd-thb', () => 34.5);
   const hasRate = useState<boolean>('fx-has-rate', () => false);
-  const activeTab = useState<string>('active-asset-tab', () => 'all');
   const loading = useState<boolean>('portfolio-loading', () => false);
   const errorMessage = useState<string | null>('portfolio-error', () => null);
   const isUnauthorizedError = useState<boolean>('portfolio-unauth-error', () => false);
@@ -82,7 +81,7 @@ export function usePortfolioData() {
     }
     return buildLocalHoldingsResponse(
       transactions.value,
-      activeTab.value,
+      'all',
       settings.value.currency,
       pricesMap.value,
       exchangeRate.value,
@@ -219,7 +218,7 @@ export function usePortfolioData() {
       cloudDividends.value = await request<PortfolioDividendResponse>('/portfolio/dividend', {
         bearerToken: authState.value.accessToken,
         userId: authState.value.userId,
-        query: { tab_id: activeTab.value, currency: settings.value.currency },
+        query: { tab_id: 'all', currency: settings.value.currency },
         timeoutMs: 45000,
       });
     } catch (err) {
@@ -253,7 +252,6 @@ export function usePortfolioData() {
             userId: authState.value.userId,
           };
           const curr = settings.value.currency;
-          const tab = activeTab.value;
           const allocBody = settings.value.targetAllocations
             ? { targetAllocation: settings.value.targetAllocations }
             : {};
@@ -261,7 +259,7 @@ export function usePortfolioData() {
           // Warm valuation_base cache once before fanning out allocation, performance, and dividends.
           const h = await request<PortfolioHoldingsResponse>('/portfolio/holdings', {
             ...authOpts,
-            query: { tab_id: tab, currency: curr },
+            query: { tab_id: 'all', currency: curr },
             timeoutMs: 30000,
           });
           cloudHoldings.value = h;
@@ -335,7 +333,6 @@ export function usePortfolioData() {
     hasRate,
     pricesMap,
     pricesError,
-    activeTab,
     loading,
     errorMessage,
     isUnauthorizedError,
