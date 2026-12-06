@@ -126,6 +126,7 @@ describe('holdings-filter.utils', () => {
         makeClosedPos({ symbol: 'MSFT', assetType: 'us-stock', totalCost: 1000, totalProceeds: 1300, realizedPL: 300 }),
         makeClosedPos({ symbol: 'AOT.BK', assetType: 'thai-stock', totalCost: 500, totalProceeds: 600, realizedPL: 100 }),
       ],
+      error: null,
     };
 
     expect(filterHoldingsByTab(baseHoldings, 'all')).toBe(baseHoldings);
