@@ -27,6 +27,7 @@ public class CommonWebSteps {
     @Given("I open the SGSK Wealth application")
     public void openApplication() {
         page().navigate("/");
+        page().locator(".app-workspace-shell[data-app-ready='true'], #auth-screen").first().waitFor();
     }
 
     @When("I switch to the Holdings view")

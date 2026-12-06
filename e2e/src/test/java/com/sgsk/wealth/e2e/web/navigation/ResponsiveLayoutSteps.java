@@ -28,6 +28,7 @@ public class ResponsiveLayoutSteps {
     public void openMobileViewport() {
         responsiveLayoutPage.setMobileViewport();
         page().navigate("/");
+        page().locator(".app-workspace-shell[data-app-ready='true'], #auth-screen").first().waitFor();
     }
 
     @Then("the native bottom navigation bar should be visible")

@@ -139,6 +139,7 @@ public class WebAuthSteps {
     @When("I reload the web application")
     public void reloadWebApplication() {
         page().reload();
+        page().locator(".app-workspace-shell[data-app-ready='true'], #auth-screen").first().waitFor();
         assertThat(page().locator("#dashboard-view")).isVisible();
     }
 

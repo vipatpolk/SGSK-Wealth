@@ -28,6 +28,8 @@ const {
 const nativePlatform = useNativePlatform();
 
 const sidebarCollapsed = ref(false);
+const isHydrated = ref(false);
+const isAppReady = ref(false);
 const isUserMenuOpen = ref(false);
 const showSettings = ref(false);
 const showLocalModal = ref(false);
@@ -83,6 +85,7 @@ watch(
 onMounted(async () => {
   hydrateUserSettings();
   hydrateLocalPortfolio();
+  isHydrated.value = true;
   void nativePlatform.hideSplashScreen();
   void nativePlatform.registerBackButtonHandler(() => {
     if (showSettings.value) {
@@ -95,15 +98,24 @@ onMounted(async () => {
     }
     return false;
   });
-  await refreshSession();
-  await refreshAll();
+  try {
+    await refreshSession();
+    await refreshAll();
+  } finally {
+    isAppReady.value = true;
+  }
 });
 </script>
 
 <template>
   <AuthScreen v-if="authState.showAuthModal" />
 
-  <div v-else class="app-workspace-shell min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]">
+  <div
+    v-else
+    :data-hydrated="isHydrated ? 'true' : undefined"
+    :data-app-ready="isAppReady ? 'true' : undefined"
+    class="app-workspace-shell min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]"
+  >
     <!-- Collapsible Left Rail (Desktop lg+) & Fixed Bottom Tab Bar (Mobile < lg) -->
     <aside
       id="desktop-sidebar"
