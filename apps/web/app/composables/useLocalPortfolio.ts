@@ -17,7 +17,7 @@ export function useLocalPortfolio() {
   const transactions = useState<LocalTransaction[]>('local-portfolio-txs', () => []);
   const hydrated = useState<boolean>('local-portfolio-hydrated', () => false);
 
-  function hydrateFromStorage() {
+  async function hydrateFromStorage(): Promise<void> {
     if (hydrated.value || typeof window === 'undefined') return;
     hydrated.value = true;
 
@@ -36,20 +36,17 @@ export function useLocalPortfolio() {
       }
     }
 
-    void useNativePlatform()
-      .getPreference(STORAGE_KEY)
-      .then((nativeRaw) => {
-        if (nativeRaw && typeof localStorage !== 'undefined' && !localStorage.getItem(STORAGE_KEY)) {
-          try {
-            const parsed = JSON.parse(nativeRaw);
-            if (Array.isArray(parsed)) {
-              transactions.value = parsed;
-            }
-          } catch {
-            // Ignore malformed preference payload
-          }
+    const nativeRaw = await useNativePlatform().getPreference(STORAGE_KEY);
+    if (nativeRaw && typeof localStorage !== 'undefined' && !localStorage.getItem(STORAGE_KEY)) {
+      try {
+        const parsed = JSON.parse(nativeRaw);
+        if (Array.isArray(parsed)) {
+          transactions.value = parsed;
         }
-      });
+      } catch {
+        // Ignore malformed preference payload
+      }
+    }
   }
 
   function persist() {

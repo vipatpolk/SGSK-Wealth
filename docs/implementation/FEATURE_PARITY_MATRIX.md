@@ -1,6 +1,6 @@
 # SGSK-Wealth Feature Parity Matrix
 
-> **Purpose:** Single source of truth for 1-to-1 feature parity between the current Angular + Ionic + single-crate Rust system and the target Nuxt + Tailwind + Capacitor + Cargo Workspace system.
+> **Purpose:** Historical parity matrix from the Angular/Ionic → Nuxt + Cargo Workspace migration. Note: Capacitor (`apps/mobile/`) has since been retired and replaced by native SwiftUI (`apps/ios/`) and Jetpack Compose (`apps/android/`).
 
 ---
 

@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * Appium Java adapter implementing {@link TestAdapter} for Capacitor mobile targets.
+ * Appium Java adapter implementing {@link TestAdapter} for native SwiftUI iOS and Jetpack Compose Android targets.
  */
 @Component
 public class MobileTestAdapter implements TestAdapter {

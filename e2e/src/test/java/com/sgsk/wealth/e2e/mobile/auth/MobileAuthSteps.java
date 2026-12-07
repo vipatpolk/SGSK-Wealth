@@ -18,10 +18,9 @@ public class MobileAuthSteps {
     @Given("the SGSK Wealth mobile application is opened fresh")
     public void openMobileFresh() {
         if (!driver.isAppiumActive()) {
-            String mode = "ANDROID".equalsIgnoreCase(driver.context().getMobilePlatform()) ? "md" : "ios";
-            driver.webView().navigate("/?ionic:mode=" + mode);
+            driver.webView().navigate("/");
         }
-        driver.waitForVisible("#mobile-auth-guest-btn");
+        driver.waitForVisible("auth-screen");
     }
 
     @Given("I enter the local guest workspace on mobile")
@@ -32,7 +31,7 @@ public class MobileAuthSteps {
 
     @Then("the mobile authentication modal should be visible")
     public void verifyMobileAuthVisible() {
-        driver.assertVisible("#mobile-auth-modal");
+        driver.assertVisible("auth-screen");
         driver.assertVisible("#mobile-auth-google-btn");
         driver.assertVisible("#mobile-auth-guest-btn");
     }
@@ -40,7 +39,7 @@ public class MobileAuthSteps {
     @When("I continue as guest on mobile")
     public void continueAsGuestMobile() {
         driver.tap("#mobile-auth-guest-btn");
-        driver.waitForVisible("#mobile-tab-bar");
+        driver.waitForVisible("dashboard-view");
     }
 
     @Then("the mobile local portfolio banner should be visible")
@@ -89,7 +88,7 @@ public class MobileAuthSteps {
     public void reloadMobileApplication() {
         if (!driver.isAppiumActive()) {
             driver.webView().reload();
-            driver.waitForVisible("#mobile-tab-bar");
+            driver.waitForVisible("dashboard-view");
         }
     }
 

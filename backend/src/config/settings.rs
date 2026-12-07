@@ -372,10 +372,27 @@ fn parse_list_env(raw: &str) -> Vec<String> {
         if let Ok(parsed) = serde_json::from_str::<Vec<String>>(trimmed) {
             return parsed;
         }
+        if let Some(inner) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            return inner
+                .split(',')
+                .map(|s| {
+                    s.trim()
+                        .trim_matches(|c| c == '"' || c == '\'')
+                        .trim()
+                        .to_string()
+                })
+                .filter(|s| !s.is_empty())
+                .collect();
+        }
     }
     trimmed
         .split(',')
-        .map(|s| s.trim().to_string())
+        .map(|s| {
+            s.trim()
+                .trim_matches(|c| c == '"' || c == '\'')
+                .trim()
+                .to_string()
+        })
         .filter(|s| !s.is_empty())
         .collect()
 }
@@ -406,4 +423,30 @@ fn candidate_env_paths() -> Vec<PathBuf> {
     }
     paths.push(manifest_dir.join(".env"));
     paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_list_env;
+
+    #[test]
+    fn parse_list_env_handles_json_dotenvy_stripped_brackets_and_csv() {
+        assert_eq!(
+            parse_list_env(r#"["owner@example.com"]"#),
+            vec!["owner@example.com".to_string()]
+        );
+        assert_eq!(
+            parse_list_env("[owner@example.com]"),
+            vec!["owner@example.com".to_string()]
+        );
+        assert_eq!(
+            parse_list_env("[a@example.com, b@example.com]"),
+            vec!["a@example.com".to_string(), "b@example.com".to_string()]
+        );
+        assert_eq!(
+            parse_list_env("a@example.com, b@example.com"),
+            vec!["a@example.com".to_string(), "b@example.com".to_string()]
+        );
+        assert_eq!(parse_list_env(""), Vec::<String>::new());
+    }
 }

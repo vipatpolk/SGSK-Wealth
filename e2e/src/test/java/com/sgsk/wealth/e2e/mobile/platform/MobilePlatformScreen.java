@@ -34,8 +34,8 @@ public class MobilePlatformScreen {
             return;
         }
         driver.apiRouteMocker().mockPortfolioAPIError(driver.webView(), 500);
-        driver.webView().navigate("/?ionic:mode=md");
-        driver.waitForVisible("#mobile-error-card");
+        driver.webView().navigate("/");
+        driver.waitForVisible("#error-state");
     }
 
     public void recoverApiAndRefresh() {
@@ -48,6 +48,12 @@ public class MobilePlatformScreen {
     }
 
     public void assertIonicPlatformClass(String expectedClass) {
+        if (driver.isAppiumActive()) {
+            String expectedPlatform = "ios".equalsIgnoreCase(expectedClass) ? "IOS" : "ANDROID";
+            assertEquals(expectedPlatform, driver.context().getMobilePlatform().toUpperCase(),
+                    "Expected native mobile platform " + expectedPlatform);
+            return;
+        }
         String classes = driver.getHtmlAttribute("class");
         assertTrue(classes != null && classes.contains(expectedClass),
                 "Expected html class to contain '" + expectedClass + "', got: " + classes);

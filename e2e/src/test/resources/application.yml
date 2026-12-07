@@ -25,6 +25,6 @@ e2e:
     app-package: ${E2E_MOBILE_APP_PACKAGE:com.sgsk.wealth.mobile}
     app-activity: ${E2E_MOBILE_APP_ACTIVITY:.MainActivity}
     bundle-id: ${E2E_MOBILE_BUNDLE_ID:com.sgsk.wealth.mobile}
-    base-url: ${E2E_MOBILE_BASE_URL:http://127.0.0.1:4201}
-    auto-webview: ${E2E_MOBILE_AUTO_WEBVIEW:true}
+    base-url: ${E2E_MOBILE_BASE_URL:http://127.0.0.1:4200}
+    auto-webview: ${E2E_MOBILE_AUTO_WEBVIEW:false}
     fallback-to-local-webview: ${E2E_MOBILE_FALLBACK_WEBVIEW:true}

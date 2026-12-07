@@ -11,7 +11,7 @@ All backend settings are loaded from process environment variables and optional 
 | `ENVIRONMENT` | `development` | **Yes (`production`)** | Enables strict API key, origin, spreadsheet ID & fail-closed profile checks |
 | `BACKEND_API_KEY` | `dev_secret_key_change_in_prod` | **Yes (>= 32 chars)** | Shared secret validated via `X-API-Key` (`ApiKeyAuth`); blocked/short keys fail startup |
 | `BACKEND_API_KEY_PREVIOUS` | `""` | No (optional rotation) | Secondary accepted `X-API-Key` during zero-downtime key rotation (>= 32 chars if set) |
-| `ALLOWED_ORIGINS` | Dev + Capacitor + `https://sgsk-wealth.vercel.app` | Recommended | CSV or JSON array; merged with native mobile origins (`http://localhost`, `https://localhost`, `capacitor://localhost`) |
+| `ALLOWED_ORIGINS` | Dev + `https://sgsk-wealth.vercel.app` | Recommended | CSV or JSON array; merged with local/mobile origins (`http://localhost`, `https://localhost`) |
 | `AUTHORIZED_PORTFOLIO_EMAILS` | `vipatpolk@gmail.com` | **Yes (non-empty)** | CSV or JSON array of allowlisted cloud-portfolio owner email(s) |
 | `GOOGLE_SPREADSHEET_ID` | `sample_spreadsheet_id` | **Yes (non-sample)** | Google Sheets document ID for transaction tabs; `"sample_spreadsheet_id"` fails startup |
 | `GOOGLE_PVD_SPREADSHEET_ID` | `sample_pvd_spreadsheet_id` | If separate PVD sheet | Optional separate spreadsheet ID for PVD tab |
@@ -50,7 +50,7 @@ All backend settings are loaded from process environment variables and optional 
 4. Verify Web (`https://sgsk-wealth.vercel.app`) and Mobile native traffic succeed cleanly without `401` spikes.
 5. Clear `BACKEND_API_KEY_PREVIOUS` and trigger a final redeploy.
 
-**Client Bundle Guard:** Never place `BACKEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, or `GOOGLE_SERVICE_ACCOUNT_JSON` in `apps/web` runtime config, client composables, or `apps/mobile` native assets. Verify every release build with `npm run check:secrets`.
+**Client Bundle Guard:** Never place `BACKEND_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, or `GOOGLE_SERVICE_ACCOUNT_JSON` in `apps/web` runtime config, client composables, or `apps/ios` / `apps/android` native bundles. Verify every web release build with `npm run check:secrets`.
 
 ---
 

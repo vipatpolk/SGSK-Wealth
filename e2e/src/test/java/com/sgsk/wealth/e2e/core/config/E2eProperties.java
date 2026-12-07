@@ -28,8 +28,8 @@ public record E2eProperties(
                 "com.sgsk.wealth.mobile",
                 ".MainActivity",
                 "com.sgsk.wealth.mobile",
-                "http://127.0.0.1:4201",
-                true,
+                "http://127.0.0.1:4200",
+                false,
                 true
         );
     }
@@ -109,7 +109,7 @@ public record E2eProperties(
             if (appPackage == null || appPackage.isBlank()) appPackage = "com.sgsk.wealth.mobile";
             if (appActivity == null || appActivity.isBlank()) appActivity = ".MainActivity";
             if (bundleId == null || bundleId.isBlank()) bundleId = "com.sgsk.wealth.mobile";
-            if (baseUrl == null || baseUrl.isBlank()) baseUrl = "http://127.0.0.1:4201";
+            if (baseUrl == null || baseUrl.isBlank()) baseUrl = "http://127.0.0.1:4200";
         }
     }
 }

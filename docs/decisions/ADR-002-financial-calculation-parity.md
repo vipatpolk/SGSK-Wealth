@@ -1,7 +1,7 @@
 # ADR-002: Financial Calculation Parity (Rust Backend & TypeScript Domain)
 
-- **Status:** Accepted (Implemented in M1 & M2)
-- **Scope:** `backend/src/features/portfolio/`, `packages/domain/src/local-fifo.utils.ts`, `fixtures/accounting/fifo_scenarios.json`
+- **Status:** Accepted (Implemented in M1 & M2; native `FifoEngine.swift` & `FifoEngine.kt` validated against shared parity rules)
+- **Scope:** `backend/src/features/portfolio/`, `packages/domain/src/local-fifo.utils.ts`, `apps/ios/SGSKWealth/Domain/`, `apps/android/.../domain/`, `fixtures/accounting/fifo_scenarios.json`
 
 ## Context
 FIFO share lot accounting, multi-currency conversion, fee adjustments, and CSV row parsing execute both on the Rust backend (for cloud Google Sheets portfolios) and in TypeScript (for local on-device portfolios). Even minor divergences in date sorting, floating-point epsilon thresholds, `EX-OUT`/`EX-IN` classification, or malformed CSV filtering cause cloud and local views to disagree.

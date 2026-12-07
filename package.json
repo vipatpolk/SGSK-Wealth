@@ -1,7 +1,7 @@
 {
   "name": "sgsk-wealth",
   "version": "1.0.0",
-  "description": "SGSK-Wealth Monorepo - Rust (Axum) Backend, Shared Domain & Contracts, Nuxt 4 Web SPA & Capacitor 8 Mobile Shell",
+  "description": "SGSK-Wealth Monorepo - Rust (Axum) Backend, Shared Domain & Contracts, Nuxt 4 Web SPA, SwiftUI iOS & Jetpack Compose Android",
   "private": true,
   "workspaces": [
     "packages/*",
@@ -21,7 +21,9 @@
     "build:web": "npm --prefix apps/web run build",
     "build:frontend": "npm --prefix apps/web run build",
     "generate:web": "npm --prefix apps/web run generate",
-    "cap:sync": "npm run generate:web && node scripts/sync-nuxt-capacitor.mjs",
+    "tokens:native": "node scripts/export-native-tokens.mjs",
+    "i18n:native": "node scripts/export-native-i18n.mjs",
+    "mobile:tokens": "npm run tokens:native && npm run i18n:native",
     "test": "npm run test:contracts && npm run test:domain && npm run test:tokens && npm run test:web && npm run test:backend && npm run test:crates",
     "test:contracts": "npm --prefix packages/contracts run test",
     "test:domain": "npm --prefix packages/domain run test",

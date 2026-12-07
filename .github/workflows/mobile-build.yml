@@ -26,26 +26,18 @@ permissions:
 
 jobs:
   build-android-apk:
-    name: Build Android APK (Capacitor + Maven)
+    name: Build Android APK (Jetpack Compose + Gradle)
     if: ${{ inputs.platform == 'all' || inputs.platform == 'android' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 26 LTS
-        uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: 'npm'
-          cache-dependency-path: package-lock.json
-
-      - name: Set up JDK 21 (for Android SDK & Maven)
+      - name: Set up JDK 21 (for Android SDK & Gradle)
         uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: 'temurin'
-          cache: 'maven'
 
       - name: Set up Android SDK Platform 36 & Build Tools
         run: |
@@ -59,72 +51,86 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Install Workspace Dependencies
-        run: npm ci
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.0'
 
-      - name: Build Nuxt Bundle & Sync Capacitor Android Assets
-        run: npm run cap:sync
-
-      - name: Package Android APK via Maven
+      - name: Run Unit Tests & Assemble Android APK
+        working-directory: apps/android
         env:
           ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH }}
           ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
-        run: mvn -f apps/mobile/android/pom.xml clean package -Dandroid.buildType=${{ inputs.build_type }}
+        run: |
+          GRADLE_CMD="./gradlew"
+          if [ ! -x "$GRADLE_CMD" ]; then
+            GRADLE_CMD="gradle"
+          fi
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            "$GRADLE_CMD" testDebugUnitTest assembleRelease
+          else
+            "$GRADLE_CMD" testDebugUnitTest assembleDebug
+          fi
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: sgsk-wealth-android-${{ inputs.build_type }}-apk
-          path: apps/mobile/android/target/sgsk-wealth-${{ inputs.build_type }}.apk
+          path: apps/android/app/build/outputs/apk/${{ inputs.build_type }}/*.apk
           retention-days: 30
 
   build-ios-ipa:
-    name: Build iOS IPA (Capacitor + Xcode)
+    name: Build iOS IPA (SwiftUI + Xcode)
     if: ${{ inputs.platform == 'all' || inputs.platform == 'ios' }}
     runs-on: macos-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 26 LTS
-        uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: 'npm'
-          cache-dependency-path: package-lock.json
+      - name: Install XcodeGen
+        run: brew install xcodegen
 
-      - name: Install Workspace Dependencies
-        run: npm ci
+      - name: Generate Xcode Project
+        working-directory: apps/ios
+        run: xcodegen generate
 
-      - name: Build Nuxt Bundle & Sync Capacitor iOS
+      - name: Run SwiftUI Unit Tests
+        working-directory: apps/ios
         run: |
-          npm run generate:web
-          cd apps/mobile && npx cap sync ios
+          xcodebuild \
+            -project SGSKWealth.xcodeproj \
+            -scheme SGSKWealth \
+            -destination "platform=iOS Simulator,name=iPhone 16" \
+            -resolvePackageDependencies
+          xcodebuild \
+            -project SGSKWealth.xcodeproj \
+            -scheme SGSKWealth \
+            -destination "platform=iOS Simulator,name=iPhone 16" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            test
 
       - name: Archive & Package iOS IPA
-        working-directory: apps/mobile/ios/App
+        working-directory: apps/ios
         run: |
           CONFIG=$([ "${{ inputs.build_type }}" = "release" ] && echo "Release" || echo "Debug")
           xcodebuild \
-            -project App.xcodeproj \
-            -scheme App \
-            -resolvePackageDependencies
-          xcodebuild \
-            -project App.xcodeproj \
-            -scheme App \
+            -project SGSKWealth.xcodeproj \
+            -scheme SGSKWealth \
             -configuration "$CONFIG" \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
-            -archivePath build/App.xcarchive \
+            -archivePath build/SGSKWealth.xcarchive \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             clean archive
 
           mkdir -p build/ipa/Payload
-          cp -R build/App.xcarchive/Products/Applications/App.app build/ipa/Payload/
+          cp -R build/SGSKWealth.xcarchive/Products/Applications/SGSKWealth.app build/ipa/Payload/
           cd build/ipa
           zip -qry ../sgsk-wealth-${{ inputs.build_type }}.ipa Payload
 
@@ -132,5 +138,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sgsk-wealth-ios-${{ inputs.build_type }}-ipa
-          path: apps/mobile/ios/App/build/sgsk-wealth-${{ inputs.build_type }}.ipa
+          path: apps/ios/build/sgsk-wealth-${{ inputs.build_type }}.ipa
           retention-days: 30

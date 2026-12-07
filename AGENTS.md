@@ -4,11 +4,12 @@ This repository is a monorepo consisting of:
 - **`backend/`**: Rust (Axum + Tokio) backend service
 - **`crates/`**: Modular Rust workspace crates (`common`, `domain`, `financial-engine`, `application`, `database`, `integrations`, `api`)
 - **`packages/contracts/`**: Framework-free TypeScript API & DTO contracts (`@sgsk-wealth/contracts`)
-- **`packages/design-tokens/`**: Layered CSS design tokens (`primitives`, `semantic`, `financial`, `assets`, `components`) for Web & Mobile (`@sgsk-wealth/design-tokens`)
+- **`packages/design-tokens/`**: Layered CSS design tokens (`primitives`, `semantic`, `financial`, `assets`, `components`) exported to Web CSS, SwiftUI (`DesignTokens.swift`), and Jetpack Compose (`DesignTokens.kt`) (`@sgsk-wealth/design-tokens`)
 - **`packages/domain/`**: Framework-free financial domain logic, FIFO calculator, TVM, rebalance & CSV utilities (`@sgsk-wealth/domain`)
 - **`apps/web/`**: Nuxt 4 + Vue 3 + Tailwind CSS v4 Single Page Application (`@sgsk-wealth/web`)
-- **`apps/mobile/`**: Capacitor 8 Native iOS (`apps/mobile/ios/`) and Android (`apps/mobile/android/` via Maven) shells hydrated from the Nuxt SPA
-- **`e2e/`**: Standalone Spring Boot E2E test suite (Spring Boot, Playwright, Appium, Rest Assured, Cucumber-JVM, JUnit 5 & Allure)
+- **`apps/ios/`**: Native SwiftUI iOS application (XcodeGen `project.yml`, Swift 6, iOS 17+)
+- **`apps/android/`**: Native Jetpack Compose Android application (Gradle 9 + Kotlin + Material 3, compileSdk 36)
+- **`e2e/`**: Standalone Spring Boot E2E test suite (Spring Boot, Playwright, Appium XCUITest/UiAutomator2, Rest Assured, Cucumber-JVM, JUnit 5 & Allure)
 - **`.agent/skills/`**: Single source of truth for shared agent skills and domain guidelines
 
 ---
@@ -51,11 +52,14 @@ All agents (Antigravity, OpenAI Codex, and Claude Code via `.claude/skills/`) sh
   npm run generate:web
   ```
 
-- **Mobile Shells (Capacitor iOS & Android) Only**:
+- **Native Mobile (SwiftUI iOS & Jetpack Compose Android)**:
   ```bash
-  npm run cap:sync
-  mvn -f apps/mobile/android/pom.xml package
+  npm run tokens:native
+  npm run i18n:native
+  npm run mobile:tokens
   ```
+  - **Android (`apps/android/`)**: `./gradlew testDebugUnitTest assembleDebug` (or `assembleRelease`)
+  - **iOS (`apps/ios/`)**: `xcodegen generate` followed by `xcodebuild -project SGSKWealth.xcodeproj -scheme SGSKWealth test`
 
 - **Backend & Workspace Crates**:
   ```bash
@@ -91,20 +95,20 @@ Strict backend guidelines:
 - Treat all Clippy warnings as errors (`-D warnings`) and keep code `rustfmt`-clean.
 - Maintain comprehensive unit and integration test parity across core accounting engines, external market data parsers, authentication/CORS security controls, and all HTTP routers.
 
-### 2. Web, Mobile & Pure Packages Verification (`apps/web/`, `apps/mobile/`, `packages/`)
+### 2. Web & Pure Packages Verification (`apps/web/`, `packages/`)
 From root:
 - `npm run lint:boundaries` / `npm run lint:openapi` / `npm run test:contracts` / `npm run test:domain` / `npm run test:tokens`
 - `npm run test:web` (Runs Vitest across `apps/web/tests/`)
-- `npm run generate:web` / `npm run cap:sync` / `npm run check:secrets` (Ensures zero compilation errors, Capacitor asset parity, and zero client bundle secret leaks)
+- `npm run generate:web` / `npm run check:secrets` (Ensures zero compilation errors and zero client bundle secret leaks)
 
-### 3. Cross-Platform Mobile Standards (iOS & Android)
-Whenever implementing or enhancing features, UI flows, APIs, or shared utilities, explicitly evaluate and maintain parity across **Web (`apps/web/`)**, **iOS (`apps/mobile/ios/`)**, and **Android (`apps/mobile/android/`)**:
-- **Shared-First Architecture**: Keep framework-free DTOs in `packages/contracts/` (`@sgsk-wealth/contracts`), layered CSS color tokens in `packages/design-tokens/` (`@sgsk-wealth/design-tokens`), pure financial logic in `packages/domain/` (`@sgsk-wealth/domain`), and Nuxt/Vue composables, components, and i18n dictionaries (`en.ts`/`th.ts`) inside `apps/web/app/`. Never hardcode relative `/api/backend/...` paths inside UI components—use `useApiClient()` so Capacitor iOS (`capacitor://`) and Android (`http://10.0.2.2:8000`) resolve endpoints cleanly.
-- **Native UX & Adaptive Behavior**: Preserve responsive mobile bottom navigation and modal sheets, shared `Dark` / `Light` / `System` theme tokens from `@sgsk-wealth/design-tokens` (`#0B1220` dark / `#FFFFFF` light status bar syncing), safe-area insets (`env(safe-area-inset-*)`), `@capacitor/status-bar` theme syncing, `@capacitor/haptics` feedback, `@capacitor/preferences` persistence, and `@capacitor/app` back-button handling.
-- **Native Packaging & Selectors**: When shipping UI changes, keep `e2e/` selectors (`[data-symbol-lots]`, etc.), sync the built Nuxt SPA bundle to native assets (`npm run cap:sync`, which runs `generate:web` + `node scripts/sync-nuxt-capacitor.mjs`), and verify Android APK compilation (`mvn -f apps/mobile/android/pom.xml package`, overriding `-Dandroid.compileSdk=<installed-sdk>` if needed) alongside iOS sync.
+### 3. Cross-Platform Mobile Standards (Native SwiftUI iOS & Jetpack Compose Android)
+Capacitor has been completely retired. Whenever implementing or enhancing features, UI flows, APIs, design tokens, or i18n strings, maintain parity across **Web (`apps/web/`)**, **iOS (`apps/ios/`)**, and **Android (`apps/android/`)**:
+- **Shared-First Design Tokens & i18n**: Keep framework-free DTOs in `packages/contracts/` (`@sgsk-wealth/contracts`), layered color/layout tokens in `packages/design-tokens/` (`@sgsk-wealth/design-tokens`), pure financial logic in `packages/domain/` (`@sgsk-wealth/domain`), and i18n dictionaries (`en.ts`/`th.ts`) in `apps/web/app/i18n/`. Run `npm run mobile:tokens` (`npm run tokens:native && npm run i18n:native`) whenever design tokens or i18n keys change to regenerate SwiftUI and Jetpack Compose artifacts.
+- **Native UX & Adaptive Behavior**: Preserve native tab navigation, `Dark` / `Light` / `System` theme parity (`#0B1220` dark / `#FFFFFF` light), safe-area/edge-to-edge insets, haptic feedback, and platform persistence (UserDefaults/Keychain on iOS, DataStore on Android).
+- **Native Packaging & Accessibility Selectors**: Maintain consistent native accessibility IDs (`dashboard-view`, `holdings-view`, `analytics-view`, `dividends-view`, `tx-history-container`, `tools-view`, `loading-state`, `auth-screen`) for Appium XCUITest and UiAutomator2 E2E coverage, and keep web `e2e/` selectors (`[data-symbol-lots]`, etc.) intact.
 
 ### 4. E2E & BDD Verification (`e2e/`)
 From root:
 - `npm run lint:gherkin` (Runs `validate_gherkin.py --strict` across all `.feature` files)
 - `npm run test:e2e:smoke` (Runs `@smoke`-tagged scenarios)
-- `npm run test:e2e:mobile` (Runs `@mobile`-tagged Appium + Cucumber scenarios)
+- `npm run test:e2e:mobile` (Runs `@mobile`-tagged Appium XCUITest/UiAutomator2 + Cucumber scenarios)

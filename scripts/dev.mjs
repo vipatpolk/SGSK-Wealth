@@ -73,7 +73,6 @@ const backendEnv = getBackendEnv();
 const args = process.argv.slice(2);
 const onlyBackend = args.includes('--only=backend');
 const onlyFrontend = args.includes('--only=frontend') || args.includes('--only=web');
-const withMobile = args.includes('--mobile');
 const lintBackend = args.includes('--lint-backend');
 const testBackend = args.includes('--test-backend');
 const runE2e = args.includes('--e2e');
@@ -271,7 +270,6 @@ if (lintBackend) {
   const backendHost = process.env.HOST || '127.0.0.1';
   const backendPort = process.env.PORT || '8000';
   const webUrl = process.env.WEB_URL || 'http://localhost:4200';
-  const mobileUrl = process.env.MOBILE_URL || 'http://localhost:4201';
 
   if (!onlyFrontend) {
     console.log(`\x1b[36m[BACKEND]\x1b[0m Rust Axum starting on http://${backendHost}:${backendPort} (Cargo: ${cargoCmd})`);
@@ -301,7 +299,7 @@ if (lintBackend) {
   }
 
   if (!onlyBackend) {
-    console.log(`\x1b[35m[WEB]\x1b[0m Angular starting on ${webUrl} (Proxying /api/backend -> :${backendPort})`);
+    console.log(`\x1b[35m[WEB]\x1b[0m Nuxt 4 Web starting on ${webUrl} (Proxying /api/backend -> :${backendPort})`);
     const frontendProc = spawn(
       npmCmd,
       ['--prefix', 'apps/web', 'start'],
@@ -314,22 +312,6 @@ if (lintBackend) {
     attachPrefixedStream(frontendProc.stdout, 'WEB', '35');
     attachPrefixedStream(frontendProc.stderr, 'WEB', '35');
     children.push(frontendProc);
-
-    if (withMobile) {
-      console.log(`\x1b[32m[MOBILE]\x1b[0m Ionic Capacitor starting on ${mobileUrl} (Proxying /api/backend -> :${backendPort})`);
-      const mobileProc = spawn(
-        npmCmd,
-        ['--prefix', 'apps/mobile', 'start'],
-        {
-          cwd: rootDir,
-          env: { ...process.env, FORCE_COLOR: '1' },
-          shell: isWindows,
-        }
-      );
-      attachPrefixedStream(mobileProc.stdout, 'MOBILE', '32');
-      attachPrefixedStream(mobileProc.stderr, 'MOBILE', '32');
-      children.push(mobileProc);
-    }
   }
 
   if (!noE2eLogs) {

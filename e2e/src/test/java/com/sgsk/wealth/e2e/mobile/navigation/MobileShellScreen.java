@@ -37,12 +37,12 @@ public class MobileShellScreen {
 
     public void assertTabWorkspaceVisible(String tabName) {
         String selector = switch (tabName.trim().toLowerCase(Locale.ROOT)) {
-            case "dashboard" -> "#mobile-dashboard-hero";
-            case "holdings" -> "#mobile-holdings-hero";
-            case "analytics" -> "#mobile-analytics-segment";
-            case "dividends" -> "#mobile-dividends-hero";
-            case "transactions" -> "#mobile-tx-list";
-            case "tools" -> "#mobile-tools-segment";
+            case "dashboard" -> "dashboard-view";
+            case "holdings" -> "holdings-view";
+            case "analytics" -> "analytics-view";
+            case "dividends" -> "dividends-view";
+            case "transactions" -> "tx-history-container";
+            case "tools" -> "tools-view";
             default -> throw new IllegalArgumentException("Unknown mobile tab workspace: " + tabName);
         };
         driver.assertVisible(selector);

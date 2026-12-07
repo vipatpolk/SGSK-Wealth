@@ -41,6 +41,21 @@ export function usePortfolioData() {
   const cloudAllocation = useState<PortfolioAllocationResponse | null>('cloud-allocation', () => null);
   const cloudPerformance = useState<PortfolioPerformanceResponse | null>('cloud-performance', () => null);
 
+  const isCloudDataPending = computed(
+    () =>
+      authState.value.portfolioSource === 'google_sheets' &&
+      Boolean(authState.value.accessToken) &&
+      cloudHoldings.value === null &&
+      !errorMessage.value,
+  );
+  const isDividendsPending = computed(
+    () =>
+      authState.value.portfolioSource === 'google_sheets' &&
+      dividendsLoading.value &&
+      cloudDividends.value === null &&
+      !dividendsError.value,
+  );
+
   watch(
     [() => authState.value.portfolioSource, () => authState.value.accessToken],
     ([source, token]) => {
@@ -334,6 +349,8 @@ export function usePortfolioData() {
     pricesMap,
     pricesError,
     loading,
+    isCloudDataPending,
+    isDividendsPending,
     errorMessage,
     isUnauthorizedError,
     dividendsLoading,

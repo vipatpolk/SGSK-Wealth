@@ -1,0 +1,42 @@
+name: SGSKWealth
+options:
+  bundleIdPrefix: com.sgsk.wealth
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+
+packages:
+  Supabase:
+    url: https://github.com/supabase-community/supabase-swift.git
+    from: "2.0.0"
+
+targets:
+  SGSKWealth:
+    type: application
+    platform: iOS
+    sources:
+      - path: SGSKWealth
+    resources:
+      - path: SGSKWealth/Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.sgsk.wealth.mobile
+        INFOPLIST_FILE: SGSKWealth/Info.plist
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - package: Supabase
+        product: Supabase
+
+  SGSKWealthTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SGSKWealthTests
+    dependencies:
+      - target: SGSKWealth
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"

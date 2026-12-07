@@ -1,5 +1,7 @@
 # SGSK-Wealth Nuxt 4 Full Site Redesign & Functional Parity Plan
 
+> **Status:** Completed. Note: Capacitor (`apps/mobile/`) has since been retired in favor of native SwiftUI (`apps/ios/`) and Jetpack Compose (`apps/android/`).
+
 ## Goal Description
 
 During the migration from Angular 22 (`fe983e5`) to Nuxt 4 ([apps/web/](file:///c:/dev/SGSK-Wealth/apps/web)), two systemic regressions degraded the user experience and broke parity:

@@ -2,6 +2,7 @@
 
 > **Scope:** Controlled Strangler Cutover on Vercel Services (`vercel.json`)
 > **Architecture Reference:** [ADR-005](../decisions/ADR-005-target-architecture-and-strangler-roadmap.md)
+> **Note:** Capacitor (`apps/mobile/`) was subsequently retired in favor of native SwiftUI (`apps/ios/`) and Jetpack Compose (`apps/android/`).
 
 ---
 

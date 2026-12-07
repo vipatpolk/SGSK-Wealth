@@ -18,6 +18,7 @@ const {
   exchangeRate,
   hasRate,
   loading,
+  isCloudDataPending,
   errorMessage,
   isUnauthorizedError,
   pricesError,
@@ -84,7 +85,7 @@ watch(
 
 onMounted(async () => {
   hydrateUserSettings();
-  hydrateLocalPortfolio();
+  await hydrateLocalPortfolio();
   isHydrated.value = true;
   void nativePlatform.hideSplashScreen();
   void nativePlatform.registerBackButtonHandler(() => {
@@ -116,6 +117,12 @@ onMounted(async () => {
     :data-app-ready="isAppReady ? 'true' : undefined"
     class="app-workspace-shell min-h-screen bg-[var(--color-surface)] text-[var(--color-text-primary)]"
   >
+    <LoadingScreen
+      v-if="!isAppReady"
+      variant="fullscreen"
+      :status-tag="t('loading.tag.fifoEngine')"
+      :title="t('loading.liveQuotes')"
+    />
     <!-- Collapsible Left Rail (Desktop lg+) & Fixed Bottom Tab Bar (Mobile < lg) -->
     <aside
       id="desktop-sidebar"
@@ -380,7 +387,7 @@ onMounted(async () => {
       <main class="main-content mx-auto w-full max-w-[1440px] flex-1 space-y-4 p-4 sm:p-6">
         <!-- Local Portfolio Workspace Banner -->
         <section
-          v-if="authState.portfolioSource === 'local'"
+          v-if="isAppReady && authState.portfolioSource === 'local'"
           id="local-workspace-bar"
           class="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-3"
         >
@@ -455,7 +462,7 @@ onMounted(async () => {
         </div>
 
         <LoadingScreen
-          v-if="loading && authState.portfolioSource === 'google_sheets' && !errorMessage"
+          v-if="isAppReady && (loading || isCloudDataPending) && !errorMessage"
           variant="inline"
           :status-tag="t('loading.tag.fifoEngine')"
           :title="t('loading.liveQuotes')"

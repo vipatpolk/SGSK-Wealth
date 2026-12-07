@@ -5,13 +5,14 @@
 </p>
 
 <p align="center">
-  <strong>An institutional-grade, multi-asset personal wealth tracking platform featuring a First-In, First-Out (FIFO) share lot accounting engine, unified portfolio analytics (overview, allocation & performance), dividend cashflow & YOC tracking, financial tools suite, and Capacitor iOS/Android mobile packaging.</strong>
+  <strong>An institutional-grade, multi-asset personal wealth tracking platform featuring a First-In, First-Out (FIFO) share lot accounting engine, unified portfolio analytics (overview, allocation & performance), dividend cashflow & YOC tracking, financial tools suite, and native SwiftUI (iOS) & Jetpack Compose (Android) mobile apps.</strong>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nuxt-4.7-00DC82?style=flat-square&logo=nuxtdotjs&logoColor=white" alt="Nuxt 4.7" />
   <img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat-square&logo=vuedotjs&logoColor=white" alt="Vue 3.5" />
-  <img src="https://img.shields.io/badge/Capacitor-8.6-119EFF?style=flat-square&logo=capacitor&logoColor=white" alt="Capacitor 8.6" />
+  <img src="https://img.shields.io/badge/SwiftUI-iOS_17+-F05138?style=flat-square&logo=swift&logoColor=white" alt="SwiftUI iOS 17+" />
+  <img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose Material 3" />
   <img src="https://img.shields.io/badge/TailwindCSS-v4.3-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4.3" />
   <img src="https://img.shields.io/badge/TypeScript-6.0-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Rust-Stable-000000?style=flat-square&logo=rust&logoColor=white" alt="Rust Stable" />
@@ -35,7 +36,7 @@
 
 ## What This Repository Does
 
-**SGSK-Wealth** is a production-grade wealth management monorepo designed to handle multi-asset, multi-currency portfolio tracking and tax-lot accounting. It automates **First-In, First-Out (FIFO)** transaction matching, reconciles cost bases, tracks unrealized and realized capital gains, and streams live market quotes and foreign exchange rates across a **Nuxt 4 + Vue 3 SPA (`apps/web/`)** and **Capacitor 8 iOS & Android mobile shells (`apps/mobile/`)**, backed by framework-free TypeScript workspace packages (`packages/contracts/`, `packages/design-tokens/`, `packages/domain/`) and a **Rust (Axum + Tokio)** backend (`backend/` and modular `crates/*`).
+**SGSK-Wealth** is a production-grade wealth management monorepo designed to handle multi-asset, multi-currency portfolio tracking and tax-lot accounting. It automates **First-In, First-Out (FIFO)** transaction matching, reconciles cost bases, tracks unrealized and realized capital gains, and streams live market quotes and foreign exchange rates across a **Nuxt 4 + Vue 3 SPA (`apps/web/`)**, a **native SwiftUI iOS app (`apps/ios/`)**, and a **native Jetpack Compose Android app (`apps/android/`)**, backed by shared TypeScript/CSS workspace packages (`packages/contracts/`, `packages/design-tokens/`, `packages/domain/`) and a **Rust (Axum + Tokio)** backend (`backend/` and modular `crates/*`).
 
 The platform enforces **multi-tier authentication and portfolio data isolation** via **Supabase Auth** (Email/Password, Google OAuth 2.0 PKCE, and bidirectional Account Linking): the authorized owner account syncs live trading transaction logs and Provident Fund snapshots from **Cloud Google Sheets**, while Guest and standard signed-in users operate a full-featured **On-Device Local Portfolio Workspace** enriched with live market prices and dividends from Yahoo Finance, Binance TH, SET Thailand, and SEC Thailand Mutual Fund & PVD Open APIs.
 
@@ -48,12 +49,15 @@ flowchart LR
     Supabase --> Web
     MarketData["Yahoo Finance / Binance TH / SET / SEC TH"] --> Backend
     Packages["packages/*\n(Contracts, Design Tokens, Domain Math)"] --> Web["apps/web/\nNuxt 4.7 + Vue 3.5 + Tailwind v4 SPA\n(Institutional Wealth Terminal)"]
-    Web -->|sync-nuxt-capacitor.mjs| Mobile["apps/mobile/\nCapacitor 8 Native Shells\n(iOS Xcode & Android Maven)"]
+    Packages -->|export-native-tokens & i18n| iOS["apps/ios/\nNative SwiftUI (iOS 17+, XcodeGen + SPM)"]
+    Packages -->|export-native-tokens & i18n| Android["apps/android/\nNative Jetpack Compose (Material 3, Gradle)"]
     Backend --> Web
-    Backend --> Mobile
+    Backend --> iOS
+    Backend --> Android
     E2E["Java E2E Suite (e2e/)\n(Spring Boot + Playwright + Appium + Rest Assured)"] -. Validates .-> Backend
     E2E -. Validates .-> Web
-    E2E -. Validates .-> Mobile
+    E2E -. Validates .-> iOS
+    E2E -. Validates .-> Android
 ```
 
 ---
@@ -62,7 +66,7 @@ flowchart LR
 
 ### 🔐 Authentication, Account Linking & Cloud/Local Portfolio Isolation
 - **Supabase Auth (Email/Password & Google OAuth 2.0 PKCE)**: Sign in or sign up with Email/Password or Google OAuth across Web (`/auth/callback`) and Native Mobile (`com.sgsk.wealth.mobile://auth/callback`).
-- **Sign-In Screen Language Toggle (`EN` / `ไทย`)**: Instant bilingual switcher directly on the sign-in screen that translates authentication forms immediately, persists locally (`localStorage` / Capacitor `Preferences`), carries into Guest mode, and seeds Supabase `user_settings` on first registration.
+- **Sign-In Screen Language Toggle (`EN` / `ไทย`)**: Instant bilingual switcher directly on the sign-in screen that translates authentication forms immediately, persists locally (`localStorage` on Web, `UserDefaults` on iOS, `DataStore` on Android), carries into Guest mode, and seeds Supabase `user_settings` on first registration.
 - **Bidirectional Account Linking**: Signed-in users can link or unlink their Google identity and set an email password from **User Settings**, with PKCE callback recovery automatically reopening settings upon completion.
 - **Strict Owner Cloud Guard & On-Device Local Portfolio Workspace**:
   - **Authorized Owner (`can_view_cloud_portfolio = true`)**: Verified server-side via Supabase JWT/JWKS (`require_owner_cloud_portfolio`) and Postgres RLS; automatically loads cloud Google Sheets portfolio data with local portfolio controls hidden.
@@ -72,7 +76,7 @@ flowchart LR
 - **Desktop Left Sidebar + Slim Top Utility Bar (`>= 1201px`)**:
   - Collapsible left sidebar (`#sidebar-collapse-btn` persisted in `localStorage`) housing the brand identity and 6 workspace links (`Dashboard`, `Holdings`, `Analytics`, `Dividends`, `Transactions`, `Tools`).
   - Slim sticky top utility bar displaying the active workspace breadcrumb, live `USD/THB` exchange rate pill, Privacy Mode toggle (`#privacy-toggle-btn`), and top-right User Menu (`#user-menu-btn`).
-- **Mobile & Tablet Responsive Dock (`<= 1200px` Web & Capacitor)**: Single-DOM responsive layout that adapts into a compact top header and fixed bottom navigation dock without duplicating DOM IDs.
+- **Mobile & Tablet Responsive Dock (`<= 1200px` Web) & Native 5-Tab Navigation (iOS & Android)**: Web adapts its single DOM into a compact top header and fixed bottom dock; native iOS (`TabView`) and Android (`NavigationBar`) expose 5 primary tabs (`Dashboard`, `Holdings`, `Analytics`, `Dividends`, `More` → `Transactions`, `Tools`, `Local Data`, `Settings`) with pull-to-refresh and native bottom sheets.
 - **Unified User Settings Modal**: Consolidates Display Currency (`THB` / `USD`), Language (`English` / `ไทย`), Appearance Theme (`Dark` / `Light` / `System` driven by `@sgsk-wealth/design-tokens`), Privacy Mode switch, Supabase preference sync status, display name, and connected sign-in methods.
 
 ### 📊 Executive Dashboard
@@ -81,7 +85,7 @@ flowchart LR
 - **Executive Widgets**: Interactive Asset Allocation SVG Donut, Top Movers leaderboard, Forward Dividend Cashflow & Yield, Provident Fund (PVD) vitality card, Recent Trade Activity, and Financial Tools launchpad.
 
 ### 🔒 Privacy Protection Mode & 🌐 Bilingual Localization (`EN` / `TH`)
-- **Privacy Mode**: One-click toggle in the top bar (persisted in `localStorage` and Capacitor `Preferences`) that masks monetary amounts, share counts, and secondary currency equivalents (`.privacy-mask`) while keeping performance percentages visible.
+- **Privacy Mode**: One-click toggle in the top bar (persisted in `localStorage` on Web, `UserDefaults` on iOS, and `DataStore` on Android) that masks monetary amounts, share counts, and secondary currency equivalents (`.privacy-mask`) while keeping performance percentages visible.
 - **Bilingual (`EN` / `TH`)**: Synchronized `<html lang>`, Gregorian CE date formatting (`th-TH-u-ca-gregory` / `en-US`), and dynamic upstream security names (`name` / `nameTh`) resolved from SEC Open APIs and market data feeds—Thai equities (`.BK`), Mutual Funds (`.FUND`), and Provident Funds localize to the active language while non-Thai assets remain in English.
 
 ### 💼 Holdings, FIFO Share Lots & Provident Fund (PVD) Management
@@ -110,10 +114,10 @@ flowchart LR
 - **Time Value of Money (TVM) Calculator**: 5 solve modes ($FV$, $PMT$, $PV$, $N$, $Rate$), 8 compounding frequencies with live EAR preview, portfolio value sync, interactive SVG growth curve (Area/Lines), and period-by-period schedule.
 - **Portfolio Rebalance Planner**: Standard Rebalance and No-Sell Contribution Solver ($\Delta C_{\text{min}}$), class-level filtering, Anchor/Balanced status badges, and copyable Trade Execution Plan checklist.
 
-### 📱 Native iOS & Android Capacitor Shells (`apps/mobile/`)
-- **Synced Nuxt SPA Bundle**: `npm run cap:sync` generates the static Nuxt SPA (`apps/web/.output/public`) and copies it cleanly into `apps/mobile/android/app/src/main/assets/public` and `apps/mobile/ios/App/App/public`.
-- **Capacitor 8 Plugins**: Integrates `@capacitor/app`, `@capacitor/browser`, `@capacitor/haptics`, `@capacitor/preferences`, `@capacitor/splash-screen`, and `@capacitor/status-bar`.
-- **Maven Android Build (`apps/mobile/android/pom.xml`)**: Packages the Android `.apk` using Apache Maven + Android SDK without Gradle.
+### 📱 Native SwiftUI (iOS) & Jetpack Compose (Android) Apps (`apps/ios/` & `apps/android/`)
+- **Shared Tokens & Bilingual i18n**: `npm run mobile:tokens` (`tokens:native` + `i18n:native`) exports `@sgsk-wealth/design-tokens` into `SgskTokens.swift` / `SgskTokens.kt` and `apps/web/app/i18n/{en,th}.ts` into `Localizable.xcstrings` / Android `strings.xml`.
+- **Native SwiftUI iOS (`apps/ios/`)**: Swift 6 / iOS 17+ app generated with XcodeGen (`project.yml`) and Swift Package Manager (`supabase-swift`), featuring Swift Charts, `ASWebAuthenticationSession` OAuth, native Swift FIFO & calculator engines, and `ShareLink` / `.fileImporter` CSV workflows.
+- **Native Jetpack Compose Android (`apps/android/`)**: Material 3 + Gradle 9 Kotlin DSL app (`compileSdk 36`, `minSdk 26`) featuring Ktor networking, DataStore preferences, Chrome Custom Tabs OAuth, Compose Canvas charts, native Kotlin FIFO & calculator engines, and `Intent.ACTION_SEND` / Storage Access Framework CSV workflows.
 
 ---
 
@@ -127,14 +131,14 @@ flowchart LR
 | **`@sgsk-wealth/design-tokens`** | `CSS Custom Properties` | Layered Institutional Wealth Terminal token system (`primitives`, `semantic`, `financial`, `assets`, `components`) driving `Dark`, `Light`, and `System` themes (`packages/design-tokens/`). |
 | **`@sgsk-wealth/domain`** | `TypeScript` | Pure financial math, local FIFO lot matching, TVM/rebalance/avg-cost calculators, CSV export, formatters, and Rust accounting parity tests (`packages/domain/`). |
 
-### 2. Web & Mobile Frontend (`apps/web/` & `apps/mobile/`)
+### 2. Web & Native Mobile Frontends (`apps/web/`, `apps/ios/`, `apps/android/`)
 
 | Technology | Version / Spec | Purpose & Architectural Role |
 |:---|:---|:---|
-| **[Nuxt](https://nuxt.com/) / [Vue](https://vuejs.org/)** | `4.7+` / `3.5+` | Static SPA (`ssr: false`) powering all pages (`index`, `holdings`, `analytics`, `dividends`, `transactions`, `tools`, `auth/callback`), composables, and bilingual i18n (`apps/web/app/`). |
+| **[Nuxt](https://nuxt.com/) / [Vue](https://vuejs.org/)** | `4.7+` / `3.5+` | Web SPA (`apps/web/app/`) powering all pages (`index`, `holdings`, `analytics`, `dividends`, `transactions`, `tools`, `auth/callback`), composables, and bilingual i18n. |
 | **[Tailwind CSS](https://tailwindcss.com/)** | `v4.3+` | Utility-first styling integrated with `@sgsk-wealth/design-tokens` CSS variables (`apps/web/`). |
-| **[Capacitor](https://capacitorjs.com/)** | `8.6+` | Native iOS (`apps/mobile/ios/`) & Android (`apps/mobile/android/`) containers synced from the built Nuxt SPA via `scripts/sync-nuxt-capacitor.mjs`. |
-| **[Apache Maven](https://maven.apache.org/)** | `3.9+` | Android `.apk` build lifecycle (`apps/mobile/android/pom.xml`). |
+| **[SwiftUI](https://developer.apple.com/xcode/swiftui/) + XcodeGen** | `iOS 17+` / `Swift 6` | Native iOS app (`apps/ios/`) with Swift Charts, `URLSession`, `supabase-swift`, and `XCTest`. |
+| **[Jetpack Compose](https://developer.android.com/compose) + Gradle** | `Material 3` / `Gradle 9.2` | Native Android app (`apps/android/`) with Compose BOM, Ktor, DataStore, and JUnit 4 (`compileSdk 36`). |
 | **[Vitest](https://vitest.dev/)** | `4.1+` | Fast unit testing for contracts, domain math, design tokens, and Nuxt web composables/i18n (`apps/web/tests/`). |
 
 ### 3. Rust Backend & Modular Crates (`backend/` & `crates/`)
@@ -188,10 +192,12 @@ SGSK-Wealth/
 │   │   ├── public/             # Static assets & favicons (favicon.svg, brand-logo.png)
 │   │   ├── tests/              # Vitest unit & i18n completeness specs
 │   │   └── nuxt.config.ts, package.json
-│   └── mobile/                 # Capacitor 8 Native Mobile Shells (@sgsk-wealth/mobile)
-│       ├── android/            # Native Android Capacitor project built with Maven (pom.xml)
-│       ├── ios/                # Native iOS Xcode project (Swift + SPM Capacitor plugins)
-│       └── capacitor.config.ts, package.json
+│   ├── ios/                    # Native SwiftUI iOS App (XcodeGen project.yml, Swift 6, iOS 17+)
+│   │   ├── SGSKWealth/         # Models/, Network/, Stores/, Domain/, Views/, DesignSystem/, Resources/
+│   │   └── SGSKWealthTests/    # XCTest FIFO, Calculators & DTO decoding tests
+│   └── android/                # Native Jetpack Compose Android App (Gradle 9 + Material 3)
+│       ├── app/src/main/       # Kotlin UI, data/, domain/, ui/theme/, res/
+│       └── app/src/test/       # JUnit 4 FIFO, Calculators & DTO decoding tests
 │
 ├── e2e/                        # Unified Spring Boot E2E Test Suite
 │   ├── pom.xml                 # Maven (Spring Boot, Playwright, Appium, Rest Assured, Cucumber, Allure)
@@ -205,7 +211,7 @@ SGSK-Wealth/
 ├── fixtures/accounting/        # Shared language-neutral FIFO & CSV parity fixtures
 ├── .agent/skills/              # Canonical AI agent skills (synced to .claude/skills/)
 ├── .github/workflows/          # ci.yml & mobile-build.yml
-├── scripts/                    # dev.mjs, sync-nuxt-capacitor.mjs, check-boundaries.mjs, check-bundle-secrets.mjs, lint-gherkin.mjs, lint-openapi.mjs, reconcile-api.mjs
+├── scripts/                    # dev.mjs, export-native-tokens.mjs, export-native-i18n.mjs, check-boundaries.mjs, check-bundle-secrets.mjs, lint-gherkin.mjs, lint-openapi.mjs, reconcile-api.mjs
 ├── Cargo.toml                  # Rust workspace manifest (crates/*)
 ├── package.json                # Root npm workspaces & unified monorepo scripts
 ├── vercel.json                 # Unified Vercel Services config (apps/web + backend)
@@ -225,8 +231,8 @@ SGSK-Wealth/
 | **Rust** | `Stable` (`rustfmt`, `clippy`) | `backend/` Axum server & `crates/*` workspace |
 | **Python** | `3.11` | Gherkin strict validation (`npm run lint:gherkin`) |
 | **Java (E2E Suite)** | `JDK 25` | `e2e/` Playwright, Appium & Rest Assured suite |
-| **Java & Android SDK (APK)** | `JDK 21` + `Android SDK Platform 36` + `Build-Tools 36.0.0` | `apps/mobile/android/pom.xml` APK packaging |
-| **Xcode (IPA)** | `macOS` runner | `apps/mobile/ios/App/` IPA packaging via Capacitor |
+| **Java & Android SDK (APK)** | `JDK 21` + `Android SDK Platform 36` + `Gradle 9.2` | `apps/android/` Jetpack Compose APK & unit tests |
+| **Xcode & XcodeGen (IPA)** | `macOS` runner | `apps/ios/` SwiftUI IPA & `XCTest` suite |
 
 ### 1. Installation
 
@@ -260,14 +266,12 @@ npm run dev
 - **Backend API**: `http://127.0.0.1:8000`
 - **Live `[E2E]` Log Streaming**: `npm start` tails `e2e/target/e2e-live.log` automatically whenever `npm run test:e2e*` runs in another terminal (disable with `node scripts/dev.mjs --no-e2e-logs`).
 
-To run services individually or sync Capacitor mobile assets:
+To run services individually or regenerate native mobile design tokens & i18n:
 
 ```bash
 npm run dev:backend            # Rust backend on http://127.0.0.1:8000
 npm run dev:web                # Nuxt 4 Web SPA on http://localhost:4200
-npm run cap:sync               # Generates apps/web static SPA and syncs apps/mobile/android + apps/mobile/ios
-npm --prefix apps/mobile run cap:open:android
-npm --prefix apps/mobile run cap:open:ios
+npm run mobile:tokens          # Regenerates SwiftUI & Jetpack Compose tokens + EN/TH strings
 ```
 
 ---
@@ -291,7 +295,7 @@ SGSK-Wealth enforces strict pre-commit quality gates across every layer:
 | **`npm run test:crates`** | Run workspace crate tests (`cargo test --workspace`) | Cargo test |
 | **`npm run test:web`** | Run Nuxt Web Vitest unit & i18n completeness tests (`apps/web`) | Vitest |
 | **`npm run generate:web`** | Generate production static Nuxt SPA (`apps/web/.output/public`) | Nuxt 4 CLI |
-| **`npm run cap:sync`** | Generate Web SPA and sync to `apps/mobile/android` & `apps/mobile/ios` | Nuxt + `sync-nuxt-capacitor.mjs` |
+| **`npm run mobile:tokens`** | Export design tokens & EN/TH i18n to `apps/ios/` and `apps/android/` | `export-native-{tokens,i18n}.mjs` |
 | **`npm run check:secrets`** | Scan built Web JS bundles for accidental secret leaks | Node Bundle Scanner |
 | **`npm run reconcile:api`** | Reconcile API contracts (`reconcile:offline` for offline check) | Node |
 | **`npm run test:e2e`** | Run default Java E2E suite (`not @mobile`: `@api` + `@web`) | Playwright, Rest Assured & Cucumber |
@@ -320,10 +324,16 @@ See [docs/operations/runbook.md](docs/operations/runbook.md#2-zero-downtime-back
 
 ### Native `.apk` & `.ipa` Packaging
 - **GitHub Actions Manual Build**: Trigger **Mobile Native Build (.apk & .ipa)** ([`.github/workflows/mobile-build.yml`](.github/workflows/mobile-build.yml)) via `workflow_dispatch`.
-- **Local Android Maven Build** (requires `ANDROID_HOME` with Platform 36 & Build-Tools `36.0.0`, JDK 21):
+- **Local Android Gradle Build** (requires `ANDROID_HOME` with Platform 36, JDK 17–21 / Android Studio JBR, Gradle 9.2):
   ```bash
-  npm run cap:sync
-  mvn -f apps/mobile/android/pom.xml clean package
+  npm run mobile:tokens
+  gradle -p apps/android testDebugUnitTest assembleDebug
+  ```
+- **Local iOS XcodeGen Build** (requires macOS + Xcode 16 + `xcodegen`):
+  ```bash
+  npm run mobile:tokens
+  cd apps/ios && xcodegen generate
+  xcodebuild -project SGSKWealth.xcodeproj -scheme SGSKWealth test
   ```
 
 ---

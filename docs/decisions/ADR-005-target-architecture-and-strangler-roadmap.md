@@ -1,7 +1,7 @@
 # ADR-005: Target Architecture & Incremental Strangler Roadmap
 
-- **Status:** Accepted
-- **Scope:** Monorepo-wide (`crates/`, `apps/web-nuxt/`, `apps/mobile/`, `contracts/`, `e2e/`, `vercel.json`)
+- **Status:** Accepted (Superseded on mobile by native SwiftUI `apps/ios/` & Jetpack Compose `apps/android/` — Capacitor retired)
+- **Scope:** Monorepo-wide (`crates/`, `apps/web/`, `apps/ios/`, `apps/android/`, `packages/contracts/`, `e2e/`, `vercel.json`)
 
 ## Context
 

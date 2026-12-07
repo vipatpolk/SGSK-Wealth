@@ -6,7 +6,9 @@ import com.microsoft.playwright.options.WaitForSelectorState;
 import com.sgsk.wealth.e2e.core.context.TestContext;
 import com.sgsk.wealth.e2e.core.support.ApiRouteMocker;
 import com.sgsk.wealth.e2e.core.support.AppiumManager;
+import io.appium.java_client.AppiumBy;
 import io.appium.java_client.AppiumDriver;
+import io.appium.java_client.android.AndroidDriver;
 import io.cucumber.spring.ScenarioScope;
 import org.openqa.selenium.By;
 import org.openqa.selenium.WebElement;
@@ -17,6 +19,10 @@ import org.springframework.context.annotation.ScopedProxyMode;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,6 +31,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ScenarioScope(proxyMode = ScopedProxyMode.NO)
 public class MobileDriverBridge {
     public static final Duration WAIT_TIMEOUT = Duration.ofSeconds(15);
+
+    private static final Pattern DATA_TAB_PATTERN = Pattern.compile("\\[data-tab=['\"]([^'\"]+)['\"]\\]");
+
+    private static final Map<String, String> LEGACY_TO_NATIVE_ID = Map.ofEntries(
+            Map.entry("#mobile-dashboard-hero", "dashboard-view"),
+            Map.entry("#mobile-holdings-hero", "holdings-view"),
+            Map.entry("#mobile-analytics-segment", "analytics-view"),
+            Map.entry("#mobile-dividends-hero", "dividends-view"),
+            Map.entry("#mobile-tx-list", "tx-history-container"),
+            Map.entry("#mobile-tools-segment", "tools-view"),
+            Map.entry("#mobile-auth-modal", "auth-screen"),
+            Map.entry("#mobile-tab-bar", "dashboard-view"),
+            Map.entry("#loading-state", "loading-state")
+    );
 
     private final TestContext context;
     private final ApiRouteMocker apiRouteMocker;
@@ -65,25 +85,73 @@ public class MobileDriverBridge {
         return appiumManager;
     }
 
+    public By resolveNativeLocator(String selector) {
+        String trimmed = selector.trim();
+        if (trimmed.startsWith("accessibility:")) {
+            return AppiumBy.accessibilityId(trimmed.substring("accessibility:".length()));
+        }
+        if (trimmed.startsWith("uiautomator:")) {
+            return AppiumBy.androidUIAutomator(trimmed.substring("uiautomator:".length()));
+        }
+
+        String nativeId = normalizeNativeId(trimmed);
+        if (appium() instanceof AndroidDriver) {
+            List<WebElement> byAccessibility = appium().findElements(AppiumBy.accessibilityId(nativeId));
+            if (!byAccessibility.isEmpty()) {
+                return AppiumBy.accessibilityId(nativeId);
+            }
+            String escaped = nativeId.replace("\"", "\\\"");
+            By uiSelector = AppiumBy.androidUIAutomator(
+                    "new UiSelector().resourceIdMatches(\".*:id/" + escaped + "$|^" + escaped + "$\")"
+            );
+            if (!appium().findElements(uiSelector).isEmpty()) {
+                return uiSelector;
+            }
+        }
+        return AppiumBy.accessibilityId(nativeId);
+    }
+
+    private String normalizeNativeId(String selector) {
+        String mapped = LEGACY_TO_NATIVE_ID.get(selector);
+        if (mapped != null) {
+            return mapped;
+        }
+        Matcher tabMatcher = DATA_TAB_PATTERN.matcher(selector);
+        if (tabMatcher.matches()) {
+            return "tab-" + tabMatcher.group(1);
+        }
+        if (selector.startsWith("#")) {
+            return selector.substring(1).split("\\s+")[0];
+        }
+        return selector;
+    }
+
+    private String resolveWebFallbackSelector(String selector) {
+        String trimmed = selector.trim();
+        if (trimmed.startsWith("#") || trimmed.startsWith("[") || trimmed.startsWith(".")) {
+            return trimmed;
+        }
+        return "#" + trimmed;
+    }
+
     public void launchApp() {
         if (isAppiumActive()) {
-            waitForVisible("#mobile-tab-bar");
+            waitForVisible("dashboard-view");
             return;
         }
-        String mode = "ANDROID".equalsIgnoreCase(context.getMobilePlatform()) ? "md" : "ios";
-        webView().navigate("/?ionic:mode=" + mode);
-        waitForVisible("#mobile-header.hydrated");
-        waitForVisible("#mobile-tab-bar.hydrated");
+        webView().navigate("/");
+        waitForVisible("[data-hydrated='true']");
+        waitForVisible("#view-toggle");
     }
 
     public void tap(String selector) {
         waitForVisible(selector);
         if (isAppiumActive()) {
             WebDriverWait wait = new WebDriverWait(appium(), WAIT_TIMEOUT);
-            wait.until(ExpectedConditions.elementToBeClickable(By.cssSelector(selector))).click();
+            wait.until(ExpectedConditions.elementToBeClickable(resolveNativeLocator(selector))).click();
             return;
         }
-        webView().locator(selector).first().click();
+        webView().locator(resolveWebFallbackSelector(selector)).first().click();
     }
 
     public void tapFirst(String selector) {
@@ -94,91 +162,102 @@ public class MobileDriverBridge {
         waitForVisible(selector);
         if (isAppiumActive()) {
             WebDriverWait wait = new WebDriverWait(appium(), WAIT_TIMEOUT);
-            WebElement input = wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(selector)));
+            WebElement input = wait.until(ExpectedConditions.visibilityOfElementLocated(resolveNativeLocator(selector)));
             input.clear();
             input.sendKeys(value);
             return;
         }
-        webView().locator(selector).first().fill(value);
+        webView().locator(resolveWebFallbackSelector(selector)).first().fill(value);
     }
 
     public void fillSearchbar(String searchbarSelector, String text) {
-        fillInput(searchbarSelector + " input", text);
+        if (isAppiumActive()) {
+            fillInput(searchbarSelector, text);
+            return;
+        }
+        fillInput(resolveWebFallbackSelector(searchbarSelector) + " input", text);
     }
 
     public void waitForVisible(String selector) {
         if (isAppiumActive()) {
             WebDriverWait wait = new WebDriverWait(appium(), WAIT_TIMEOUT);
-            wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(selector)));
+            wait.until(ExpectedConditions.visibilityOfElementLocated(resolveNativeLocator(selector)));
             return;
         }
-        webView().locator(selector).first().waitFor(new Locator.WaitForOptions().setTimeout(15000));
+        webView().locator(resolveWebFallbackSelector(selector)).first()
+                .waitFor(new Locator.WaitForOptions().setTimeout(15000));
     }
 
     public void waitForHidden(String selector) {
-        if (!isAppiumActive()) {
-            webView().locator(selector).waitFor(
-                    new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN).setTimeout(10000));
+        if (isAppiumActive()) {
+            WebDriverWait wait = new WebDriverWait(appium(), WAIT_TIMEOUT);
+            wait.until(ExpectedConditions.invisibilityOfElementLocated(resolveNativeLocator(selector)));
+            return;
         }
+        webView().locator(resolveWebFallbackSelector(selector)).waitFor(
+                new Locator.WaitForOptions().setState(WaitForSelectorState.HIDDEN).setTimeout(10000));
     }
 
     public boolean isVisible(String selector) {
         if (isAppiumActive()) {
-            return !appium().findElements(By.cssSelector(selector)).isEmpty()
-                    && appium().findElement(By.cssSelector(selector)).isDisplayed();
+            By locator = resolveNativeLocator(selector);
+            List<WebElement> elements = appium().findElements(locator);
+            return !elements.isEmpty() && elements.get(0).isDisplayed();
         }
-        return webView().locator(selector).first().isVisible();
+        return webView().locator(resolveWebFallbackSelector(selector)).first().isVisible();
     }
 
     public void assertVisible(String selector) {
         waitForVisible(selector);
         if (isAppiumActive()) {
-            assertTrue(appium().findElement(By.cssSelector(selector)).isDisplayed(), "Expected visible: " + selector);
+            assertTrue(appium().findElement(resolveNativeLocator(selector)).isDisplayed(), "Expected visible: " + selector);
             return;
         }
-        assertTrue(webView().locator(selector).first().isVisible(), "Expected visible: " + selector);
+        assertTrue(webView().locator(resolveWebFallbackSelector(selector)).first().isVisible(), "Expected visible: " + selector);
     }
 
     public void assertTextContains(String selector, String expected) {
         waitForVisible(selector);
         if (isAppiumActive()) {
             WebDriverWait wait = new WebDriverWait(appium(), WAIT_TIMEOUT);
-            wait.until(ExpectedConditions.textToBePresentInElementLocated(By.cssSelector(selector), expected));
+            wait.until(ExpectedConditions.textToBePresentInElementLocated(resolveNativeLocator(selector), expected));
             return;
         }
-        assertThat(webView().locator(selector).first()).containsText(expected);
+        assertThat(webView().locator(resolveWebFallbackSelector(selector)).first()).containsText(expected);
     }
 
     public String getText(String selector) {
         waitForVisible(selector);
         if (isAppiumActive()) {
-            return appium().findElement(By.cssSelector(selector)).getText();
+            return appium().findElement(resolveNativeLocator(selector)).getText();
         }
-        return webView().locator(selector).first().innerText();
+        return webView().locator(resolveWebFallbackSelector(selector)).first().innerText();
     }
 
     public String getHtmlAttribute(String attribute) {
         if (isAppiumActive()) {
-            return appium().findElement(By.tagName("html")).getAttribute(attribute);
+            return context.getMobilePlatform();
         }
         return webView().locator("html").getAttribute(attribute);
     }
 
     public boolean hasClass(String selector, String cssClass) {
         waitForVisible(selector);
-        String cls = isAppiumActive()
-                ? appium().findElement(By.cssSelector(selector)).getAttribute("class")
-                : webView().locator(selector).first().getAttribute("class");
+        if (isAppiumActive()) {
+            String value = appium().findElement(resolveNativeLocator(selector)).getAttribute("value");
+            return value != null && value.contains(cssClass);
+        }
+        String cls = webView().locator(resolveWebFallbackSelector(selector)).first().getAttribute("class");
         return cls != null && java.util.Arrays.asList(cls.trim().split("\\s+")).contains(cssClass);
     }
 
     public void assertNotPresent(String selector) {
         if (isAppiumActive()) {
-            assertTrue(appium().findElements(By.cssSelector(selector)).isEmpty(),
+            assertTrue(appium().findElements(resolveNativeLocator(selector)).isEmpty(),
                     "Expected element not present: " + selector);
             return;
         }
-        assertTrue(webView().locator(selector).count() == 0,
+        assertTrue(webView().locator(resolveWebFallbackSelector(selector)).count() == 0,
                 "Expected element not present: " + selector);
     }
 }

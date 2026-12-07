@@ -1,6 +1,6 @@
 # SGSK-Wealth Architecture Modernization & Rewrite Roadmap
 
-> **Status:** Cutover Applied & Legacy Angular/Ionic/`shared/` Retired (`backend/` + `crates/*` Active)
+> **Status:** Cutover Applied — Nuxt Web (`apps/web/`), Native SwiftUI iOS (`apps/ios/`), Native Jetpack Compose Android (`apps/android/`), and Rust (`backend/` + `crates/*`) Active; Capacitor & Legacy Angular/Ionic Retired
 > **Architecture Baseline:** [ADR-005](../decisions/ADR-005-target-architecture-and-strangler-roadmap.md)
 > **Strategy:** Incremental Strangler Migration in `main` with Controlled Cutover
 
@@ -15,7 +15,8 @@
 | **Phase 4** | `apps/web-nuxt` shell, composables, modals, Waves 1–4 feature pages, Vitest unit tests | Complete |
 | **Phase 5** | Capacitor 8 native bridge (`useNativePlatform.ts`), `cap:sync:nuxt`, `mobile-build.yml` toggle | Complete |
 | **Phase 6** | `e2e/` `TestAdapter` + `TestAdapterRegistry` + `@cross-platform` Gherkin specs (Java 25 + Spring Boot 4.1) | Complete |
-| **Phase 7** | `scripts/reconcile-api.mjs`, `MIGRATION_ROADMAP.md`, Vercel & Capacitor cutover applied | Cutover Applied |
+| **Phase 7** | `scripts/reconcile-api.mjs`, `MIGRATION_ROADMAP.md`, Vercel cutover applied | Cutover Applied |
+| **Phase 8** | Native SwiftUI (`apps/ios/`) & Jetpack Compose (`apps/android/`) migration; Capacitor completely retired | Complete |
 
 ---
 
@@ -24,7 +25,7 @@
 | Layer | Current State | Target State |
 | :--- | :--- | :--- |
 | **Web Frontend** | Angular 22 + Tailwind v4 (`apps/web`) | Nuxt + Tailwind CSS v4 (`apps/web-nuxt` → `apps/web` at cutover) |
-| **Mobile Shell** | Angular 22 + Ionic 9 + Capacitor 8 (`apps/mobile`) | Capacitor 8 wrapping shared Nuxt SPA (no Ionic) |
+| **Mobile Apps** | Angular 22 + Ionic 9 + Capacitor 8 (`apps/mobile`) | Native SwiftUI (`apps/ios/`) & Jetpack Compose (`apps/android/`) — Capacitor retired |
 | **Backend** | Single crate `sgsk-backend` (`backend/`) | Cargo Workspace Modular Monolith (`crates/*`) + Axum + `rust_decimal` |
 | **API Contract** | 19 routes at `/` & `/api/backend/*` (`f64` JSON) | OpenAPI 3.1 (`/api/v1/*` with decimal strings) + dual-mounted `/api/backend/*` |
 | **Database & Cloud Sync** | Supabase (profiles, settings, logo cache) + Google Sheets CSV | Preserved: Supabase + `sqlx` (for Supabase tables) + Google Sheets CSV |

@@ -34,8 +34,8 @@ Verified across the three versioned migrations in `supabase/migrations/`:
    - Stored in Google Sheets (`google_spreadsheet_id` and `google_pvd_spreadsheet_id`) and fetched by the Rust backend via `TransactionSheetPort` (`GoogleSheetsAdapter`).
    - Protected by `RequirePortfolioAuthorizedUser` (checks Supabase JWT via JWKS/Auth + `user_profiles.can_view_cloud_portfolio` via `IdentityProfilePort`).
 2. **Guest / Non-Owner Local Portfolio:**
-   - Stored on-device via `KeyValueStorageAdapter` (`localStorage` on Web, `@capacitor/preferences` on Capacitor Mobile).
-   - Computed client-side using `@sgsk-wealth/domain` (`local-fifo.utils.ts`) while live Price, FX, Mutual Fund/PVD NAV, and Factsheet lookups execute in the Rust backend.
+   - Stored on-device (`localStorage` on Web, `UserDefaults` on SwiftUI iOS, `DataStore` on Jetpack Compose Android).
+   - Computed client-side (`@sgsk-wealth/domain` `local-fifo.utils.ts` on Web, `FifoEngine.swift` on iOS, `FifoEngine.kt` on Android) while live Price, FX, Mutual Fund/PVD NAV, and Factsheet lookups execute in the Rust backend.
 3. **Backend Supabase Access Strategy:**
    - Never expose Supabase `service_role` keys to Web or Mobile clients (`npm run check:secrets` enforces this).
    - Backend `IdentityProfilePort` queries `user_profiles` using the caller's bearer token + publishable key so Postgres RLS enforces user-row isolation.

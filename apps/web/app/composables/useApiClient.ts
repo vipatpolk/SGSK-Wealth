@@ -17,7 +17,7 @@ export function useApiClient() {
   ): Promise<T> {
     const method = options.method ?? 'GET';
     const headers: Record<string, string> = {
-      'X-App-Source': nativePlatform.isNative() ? 'SGSK-Wealth-Capacitor' : 'SGSK-Wealth-Client',
+      'X-App-Source': 'SGSK-Wealth-Client',
     };
     if (options.bearerToken) {
       headers.Authorization = `Bearer ${options.bearerToken}`;

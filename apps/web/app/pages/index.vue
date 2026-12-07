@@ -15,7 +15,7 @@ useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/` }] });
 
 const { t } = useI18n();
 const { settings } = useUserSettings();
-const { holdings, dividends, allocation, transactionSummaries, exchangeRate, hasRate, refreshAll } = usePortfolioData();
+const { holdings, dividends, isDividendsPending, allocation, transactionSummaries, exchangeRate, hasRate, refreshAll } = usePortfolioData();
 
 const factsheetTarget = ref<{ symbol: string; assetType: string } | null>(null);
 
@@ -157,9 +157,9 @@ function posName(pos: { symbol: string; name: string; nameTh?: string; assetType
         <UiKpiStatCard
           id="kpi-dividends"
           :label="t('div.projected12m')"
-          :value="formatMoney(dividends.projectedAnnualDividends, settings.currency)"
-          :subtext="`YOC ${dividends.portfolioYieldOnCost.toFixed(2)}%`"
-          :secondary-amount="dividends.projectedAnnualDividends"
+          :value="isDividendsPending ? '—' : formatMoney(dividends.projectedAnnualDividends, settings.currency)"
+          :subtext="isDividendsPending ? '' : `YOC ${dividends.portfolioYieldOnCost.toFixed(2)}%`"
+          :secondary-amount="isDividendsPending ? undefined : dividends.projectedAnnualDividends"
           :exchange-rate="exchangeRate"
           :has-rate="hasRate"
           masked

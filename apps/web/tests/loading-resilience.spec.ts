@@ -43,4 +43,23 @@ describe('Frontend loading resilience & timeout safeguards', () => {
     expect(dataSrc).toContain('convertAllocationResponseCurrency');
     expect(dataSrc).toContain('convertPerformanceResponseCurrency');
   });
+
+  it('prevents initial and refresh zero-value flashes with fullscreen boot loader and pending guards', () => {
+    const layoutSrc = fs.readFileSync(path.join(APP_DIR, 'layouts/default.vue'), 'utf8');
+    expect(layoutSrc).toContain('v-if="!isAppReady"');
+    expect(layoutSrc).toContain('variant="fullscreen"');
+    expect(layoutSrc).toContain('isCloudDataPending');
+    expect(layoutSrc).toContain("v-if=\"isAppReady && authState.portfolioSource === 'local'\"");
+
+    const dataSrc = fs.readFileSync(path.join(APP_DIR, 'composables/usePortfolioData.ts'), 'utf8');
+    expect(dataSrc).toContain('isCloudDataPending');
+    expect(dataSrc).toContain('isDividendsPending');
+
+    const dividendsSrc = fs.readFileSync(path.join(APP_DIR, 'pages/dividends.vue'), 'utf8');
+    expect(dividendsSrc).toContain('isDividendsPending');
+    expect(dividendsSrc).toContain('<LoadingScreen');
+
+    const indexSrc = fs.readFileSync(path.join(APP_DIR, 'pages/index.vue'), 'utf8');
+    expect(indexSrc).toContain('isDividendsPending');
+  });
 });

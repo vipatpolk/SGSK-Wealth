@@ -10,7 +10,8 @@ SGSK-Wealth/
 │   └── domain/             # @sgsk-wealth/domain: FIFO calculator, TVM, rebalance, CSV, filters & pure formatters (incl. getSecondaryCurrency / convertToSecondaryCurrency)
 ├── apps/
 │   ├── web/                # @sgsk-wealth/web: Nuxt 4 + Vue 3 SPA (Tailwind v4, desktop sidebar + mobile dock)
-│   └── mobile/             # @sgsk-wealth/mobile: Capacitor 8 native shells (iOS Xcode + Android Maven) hydrated from apps/web/.output/public
+│   ├── ios/                # Native SwiftUI iOS app (XcodeGen + SPM, Swift 6, iOS 17+)
+│   └── android/            # Native Jetpack Compose Android app (Gradle 9 + Material 3, compileSdk 36)
 ├── backend/                # sgsk-backend: Rust Axum 0.8 REST API, FIFO engine, market data & Supabase JWT/JWKS guard
 ├── crates/                 # Modular Rust workspace crates (common, domain, financial-engine, application, database, integrations, api)
 ├── e2e/                    # sgsk-wealth-e2e: Spring Boot 4.1, Cucumber-JVM, Playwright, Appium, Rest Assured & Allure
@@ -25,8 +26,8 @@ Architectural boundaries are enforced automatically by `npm run lint:boundaries`
 
 ### Shared Cross-Platform UI & Brand Assets
 
-- **Dual-Currency Display (`@sgsk-wealth/domain` + `apps/web/`)**: `getSecondaryCurrency` and `convertToSecondaryCurrency` in `packages/domain/src/format.utils.ts` compute converted `THB` ↔ `USD` equivalents without UI dependencies, while `SecondaryCurrency.vue` (`<SecondaryCurrency>`) renders consistent, `.privacy-mask`-aware secondary values across all Web and Capacitor screens.
-- **Unified Brand Logo Favicons**: Both `apps/web/public/` and synced mobile web assets ship `brand-logo.png`, `favicon.svg`, and multi-size `favicon.ico` (16×16, 32×32, 48×48).
+- **Dual-Currency Display (`@sgsk-wealth/domain`, `apps/web/`, `apps/ios/`, `apps/android/`)**: `getSecondaryCurrency` and `convertToSecondaryCurrency` in `packages/domain/src/format.utils.ts` compute converted `THB` ↔ `USD` equivalents without UI dependencies, while `SecondaryCurrency.vue` (`<SecondaryCurrency>`) and native Swift/Kotlin formatters render consistent, privacy-mask-aware secondary values across Web, iOS, and Android.
+- **Unified Brand Logo Favicons**: `apps/web/public/` ships `brand-logo.png`, `favicon.svg`, and multi-size `favicon.ico` (16×16, 32×32, 48×48), and native design tokens / i18n are exported via `npm run mobile:tokens`.
 
 ---
 
@@ -35,13 +36,13 @@ Architectural boundaries are enforced automatically by `npm run lint:boundaries`
 ```mermaid
 flowchart LR
     WebApp["apps/web\n(Nuxt 4 SPA)"] -->|"/api/backend/* (X-API-Key unset on client)"| VercelEdge["Vercel Edge\n(Injects X-API-Key Header)"]
-    MobileApp["apps/mobile\n(Capacitor 8 Shell)"] -->|"HTTPS + X-App-Source + Bearer JWT"| Backend
+    MobileApp["apps/ios & apps/android\n(SwiftUI & Jetpack Compose)"] -->|"HTTPS + X-App-Source + Bearer JWT"| Backend
     VercelEdge -->|"Forwarded Request"| Backend["Rust Axum Backend\n(backend/src/ + crates/*)"]
 
-    subgraph "Client Boundaries (apps/web/app/composables & @sgsk-wealth/domain)"
-        Coordinator["usePortfolioData"] --> CloudProv["Cloud API (/portfolio/*)"]
-        Coordinator --> LocalProv["useLocalPortfolio + @sgsk-wealth/domain FIFO"]
-        LocalProv --> Storage["Browser localStorage / Capacitor Preferences"]
+    subgraph "Client Boundaries (Web Composables + Native Swift/Kotlin Domain)"
+        Coordinator["usePortfolioData / PortfolioStore / PortfolioRepository"] --> CloudProv["Cloud API (/portfolio/*)"]
+        Coordinator --> LocalProv["Local FIFO Engine (@sgsk-wealth/domain, FifoEngine.swift, FifoEngine.kt)"]
+        LocalProv --> Storage["Browser localStorage / iOS UserDefaults / Android DataStore"]
     end
 
     subgraph "Backend Ports & Adapters (AppState)"

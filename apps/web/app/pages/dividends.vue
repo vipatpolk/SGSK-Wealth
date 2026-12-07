@@ -15,7 +15,7 @@ useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/dividends` }] });
 
 const { t } = useI18n();
 const { settings } = useUserSettings();
-const { dividends, exchangeRate, hasRate } = usePortfolioData();
+const { dividends, isDividendsPending, exchangeRate, hasRate } = usePortfolioData();
 
 const selectedAssetType = ref('all');
 const selectedYear = ref<'ALL' | number>('ALL');
@@ -267,6 +267,13 @@ function toggleSort(field: typeof sortField.value) {
 
 <template>
   <div id="dividends-view" class="space-y-5">
+    <LoadingScreen
+      v-if="isDividendsPending"
+      variant="inline"
+      :status-tag="t('loading.tag.fifoEngine')"
+      :title="t('loading.liveQuotes')"
+    />
+    <template v-else>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 class="text-lg font-bold tracking-tight text-[var(--color-text-primary)]">{{ t('div.title') }}</h2>
@@ -499,5 +506,6 @@ function toggleSort(field: typeof sortField.value) {
         </tbody>
       </table>
     </UiAppModal>
+    </template>
   </div>
 </template>
