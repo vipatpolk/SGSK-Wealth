@@ -202,6 +202,7 @@ const donutSlices = computed(() =>
   policies.value.map((p) => ({
     key: p.symbol,
     label: p.displaySymbol,
+    sublabel: p.name,
     percent: p.weightPct,
     color: p.color,
     valueLabel: formatMoney(p.holdingValue, props.currency),
@@ -361,24 +362,6 @@ function getQtyDigits(sym: string): number {
           :center-value="formatMoney(summary.totalValue, currency)"
           @select="(key) => { selectedSlice = selectedSlice === key ? null : key; }"
         />
-        <div class="mt-3 space-y-1.5">
-          <div
-            v-for="pol in policies"
-            :key="`alloc-${pol.symbol}`"
-            class="pvd-alloc-row flex items-center justify-between gap-2 rounded px-1.5 py-1 text-xs hover:bg-[var(--color-surface-overlay)]"
-          >
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ backgroundColor: pol.color }" />
-              <span class="font-mono font-semibold">{{ pol.displaySymbol }}</span>
-              {{ ' ' }}
-              <span class="pvd-alloc-name truncate text-[var(--color-text-secondary)]">{{ pol.name }}</span>
-            </div>
-            <div class="flex shrink-0 items-center gap-3 font-mono">
-              <span class="privacy-mask text-[var(--color-text-primary)]">{{ formatMoney(pol.holdingValue, currency) }}</span>
-              <span class="w-12 text-right text-[var(--color-text-muted)]">{{ pol.weightPct.toFixed(1) }}%</span>
-            </div>
-          </div>
-        </div>
       </UiAppCard>
 
       <UiAppCard id="pvd-risk-summary-card" :title="t('pvd.secRiskTitle')" :subtitle="t('pvd.secRiskSub')" class="lg:col-span-5">

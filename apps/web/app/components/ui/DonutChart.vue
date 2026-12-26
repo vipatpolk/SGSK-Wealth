@@ -2,6 +2,7 @@
 export interface DonutSlice {
   key: string;
   label: string;
+  sublabel?: string;
   percent: number;
   color: string;
   valueLabel?: string;
@@ -153,7 +154,7 @@ const activeSlice = computed(() => {
         v-for="seg in segments"
         :key="seg.key"
         type="button"
-        class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-left text-xs transition-colors hover:bg-[var(--color-surface-overlay)]"
+        class="donut-legend-row flex items-center justify-between gap-2 rounded-[var(--radius-sm)] px-2 py-1 text-left text-xs transition-colors hover:bg-[var(--color-surface-overlay)]"
         :class="selectedKey === seg.key ? 'bg-[var(--color-surface-overlay)] ring-1 ring-[var(--color-accent)]' : ''"
         @mouseenter="interactive && (hoveredKey = seg.key)"
         @mouseleave="interactive && (hoveredKey = null)"
@@ -161,7 +162,12 @@ const activeSlice = computed(() => {
       >
         <span class="flex min-w-0 items-center gap-2">
           <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ backgroundColor: seg.color }" />
-          <span class="truncate text-[var(--color-text-primary)]">{{ seg.label }}</span>
+          <span :class="seg.sublabel ? 'shrink-0 font-mono font-semibold text-[var(--color-text-primary)]' : 'truncate text-[var(--color-text-primary)]'">
+            {{ seg.label }}
+          </span>
+          <span v-if="seg.sublabel" class="donut-legend-sublabel truncate text-[var(--color-text-secondary)]">
+            {{ seg.sublabel }}
+          </span>
         </span>
         <span class="shrink-0 font-mono text-[var(--color-text-secondary)]">
           <template v-if="seg.valueLabel">

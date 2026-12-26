@@ -93,8 +93,8 @@ public class PvdHoldingsPage {
 
     public Locator policyDonutLegendName(String symbol) {
         return com.sgsk.wealth.e2e.core.support.LocatorUtils
-                .filterBySymbolWord(page.locator("#pvd-policy-allocation-card .pvd-alloc-row"), symbol)
-                .locator(".pvd-alloc-name");
+                .filterBySymbolWord(page.locator("#pvd-policy-allocation-card .donut-legend-row"), symbol)
+                .locator(".donut-legend-sublabel");
     }
 
     public Locator riskSpectrumScale() {
