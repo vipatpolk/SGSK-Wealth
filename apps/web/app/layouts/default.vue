@@ -101,7 +101,12 @@ onMounted(async () => {
   });
   try {
     await refreshSession();
-    await refreshAll();
+    if (authState.value.portfolioSource === 'google_sheets' && !isCloudDataPending.value) {
+      isAppReady.value = true;
+      void refreshAll();
+    } else {
+      await refreshAll();
+    }
   } finally {
     isAppReady.value = true;
   }
@@ -472,7 +477,7 @@ onMounted(async () => {
       </main>
     </div>
 
-    <UserSettingsModal :open="showSettings" @close="showSettings = false" />
-    <LocalPortfolioModal :open="showLocalModal" @close="showLocalModal = false" />
+    <LazyUserSettingsModal :open="showSettings" @close="showSettings = false" />
+    <LazyLocalPortfolioModal :open="showLocalModal" @close="showLocalModal = false" />
   </div>
 </template>

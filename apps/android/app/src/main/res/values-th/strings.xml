@@ -448,6 +448,8 @@
     <string name="perf_sort_currentValue">มูลค่าปัจจุบัน</string>
     <string name="perf_sort_realizedPL">กำไร/ขาดทุนรับรู้แล้ว</string>
     <string name="perf_sort_unrealizedPL">กำไร/ขาดทุนยังไม่รับรู้</string>
+    <string name="perf_sort_totalReturnWithDividendPct">ผลตอบแทนรวม (รวมปันผล) %%</string>
+    <string name="perf_sort_totalReturnWithDividendAmt">มูลค่าผลตอบแทนรวม (รวมปันผล)</string>
     <string name="perf_totalReturnWithDividend">ผลตอบแทนรวม (รวมปันผล)</string>
     <string name="perf_inclNetDividends">รวมปันผลสุทธิ %1$s</string>
     <string name="div_title">เงินปันผลและรายได้ประจำ</string>

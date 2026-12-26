@@ -14,7 +14,7 @@ useHead({ link: [{ rel: 'canonical', href: `${siteUrl}/analytics` }] });
 const route = useRoute();
 const { t } = useI18n();
 const { settings } = useUserSettings();
-const { holdings, allocation, dividends, getPerformance, refreshPerformance, exchangeRate, hasRate } = usePortfolioData();
+const { holdings, allocation, dividends, isDividendsPending, getPerformance, refreshPerformance, exchangeRate, hasRate } = usePortfolioData();
 
 const subTab = ref<'overview' | 'allocation' | 'performance'>('overview');
 const timeframe = ref('ALL');
@@ -106,7 +106,7 @@ const performance = computed(() => getPerformance(timeframe.value, startDate.val
       @switch-tab="subTab = $event"
     />
 
-    <AnalyticsAllocation
+    <LazyAnalyticsAllocation
       v-else-if="subTab === 'allocation'"
       :open-positions="holdings.openPositions"
       :allocation="allocation"
@@ -115,10 +115,11 @@ const performance = computed(() => getPerformance(timeframe.value, startDate.val
       :has-rate="hasRate"
     />
 
-    <AnalyticsPerformance
+    <LazyAnalyticsPerformance
       v-else
       :performance="performance"
       :dividends="dividends"
+      :dividends-pending="isDividendsPending"
       :timeframe="timeframe"
       :start-date="startDate"
       :end-date="endDate"

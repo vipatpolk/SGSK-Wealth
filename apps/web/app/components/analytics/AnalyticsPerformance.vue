@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PortfolioDividendResponse, PortfolioPerformanceResponse } from '@sgsk-wealth/contracts';
 import {
+  buildSymbolNetDividendsMap,
+  calculateSymbolReturnWithDividend,
   calculateTotalReturnWithDividend,
   displaySymbol,
   getAssetColor,
@@ -16,11 +18,14 @@ type PerfSortField =
   | 'investedCost'
   | 'currentValue'
   | 'realizedPL'
-  | 'unrealizedPL';
+  | 'unrealizedPL'
+  | 'totalReturnWithDividendPercent'
+  | 'totalReturnWithDividend';
 
 const props = defineProps<{
   performance: PortfolioPerformanceResponse;
   dividends?: PortfolioDividendResponse;
+  dividendsPending?: boolean;
   timeframe: string;
   startDate: string;
   endDate: string;
@@ -52,6 +57,8 @@ const sortOptions = computed<Array<{ field: PerfSortField; label: string }>>(() 
   { field: 'currentValue', label: t('perf.sort.currentValue') },
   { field: 'realizedPL', label: t('perf.sort.realizedPL') },
   { field: 'unrealizedPL', label: t('perf.sort.unrealizedPL') },
+  { field: 'totalReturnWithDividendPercent', label: t('perf.sort.totalReturnWithDividendPct') },
+  { field: 'totalReturnWithDividend', label: t('perf.sort.totalReturnWithDividendAmt') },
 ]);
 
 const assetTypeOptions = computed(() => {
@@ -81,6 +88,10 @@ const perfSummary = computed(() => props.performance.summary);
 
 const returnWithDividend = computed(() =>
   calculateTotalReturnWithDividend(perfSummary.value, props.dividends, props.startDate, props.endDate),
+);
+
+const netDividendsBySymbol = computed(() =>
+  buildSymbolNetDividendsMap(props.dividends, props.startDate, props.endDate),
 );
 
 const assetTypePerformance = computed(() => {
@@ -167,11 +178,16 @@ const autocompleteSuggestions = computed(() => {
 
 const filteredPerfSymbols = computed(() => {
   const mult = perfSortDir.value === 'asc' ? 1 : -1;
-  const rows = searchFilteredBase.value.filter((s) => {
-    if (perfAssetFilter.value !== 'all' && s.assetType !== perfAssetFilter.value) return false;
-    if (perfStatusFilter.value !== 'all' && (s.status || 'OPEN').toLowerCase() !== perfStatusFilter.value) return false;
-    return true;
-  });
+  const rows = searchFilteredBase.value
+    .filter((s) => {
+      if (perfAssetFilter.value !== 'all' && s.assetType !== perfAssetFilter.value) return false;
+      if (perfStatusFilter.value !== 'all' && (s.status || 'OPEN').toLowerCase() !== perfStatusFilter.value) return false;
+      return true;
+    })
+    .map((s) => ({
+      ...s,
+      ...calculateSymbolReturnWithDividend(s, netDividendsBySymbol.value),
+    }));
   return [...rows].sort((a, b) => {
     if (perfSortField.value === 'symbol') return a.symbol.localeCompare(b.symbol) * mult;
     if (perfSortField.value === 'investedCost') return ((a.investedCost ?? 0) - (b.investedCost ?? 0)) * mult;
@@ -179,6 +195,8 @@ const filteredPerfSymbols = computed(() => {
     if (perfSortField.value === 'realizedPL') return ((a.realizedPL ?? 0) - (b.realizedPL ?? 0)) * mult;
     if (perfSortField.value === 'unrealizedPL') return ((a.unrealizedPL ?? 0) - (b.unrealizedPL ?? 0)) * mult;
     if (perfSortField.value === 'totalReturn') return ((a.totalReturn ?? 0) - (b.totalReturn ?? 0)) * mult;
+    if (perfSortField.value === 'totalReturnWithDividend') return (a.totalReturnWithDividend - b.totalReturnWithDividend) * mult;
+    if (perfSortField.value === 'totalReturnWithDividendPercent') return (a.totalReturnWithDividendPercent - b.totalReturnWithDividendPercent) * mult;
     return ((a.totalReturnPercent ?? 0) - (b.totalReturnPercent ?? 0)) * mult;
   });
 });
@@ -563,7 +581,7 @@ function onSearchKeydown(event: KeyboardEvent) {
       </div>
     </div>
 
-    <!-- 7-Column Performance Table -->
+    <!-- 8-Column Performance Table -->
     <UiAppCard :padded="false">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
@@ -576,6 +594,7 @@ function onSearchKeydown(event: KeyboardEvent) {
               <th class="cursor-pointer px-3 py-2.5 text-right" @click="togglePerfSort('realizedPL')">{{ t('common.realizedPL') }}</th>
               <th class="cursor-pointer px-3 py-2.5 text-right" @click="togglePerfSort('unrealizedPL')">{{ t('common.unrealizedPL') }}</th>
               <th class="cursor-pointer px-4 py-2.5 text-right" @click="togglePerfSort('totalReturnPercent')">{{ t('common.totalReturn') }}</th>
+              <th class="cursor-pointer px-4 py-2.5 text-right" @click="togglePerfSort('totalReturnWithDividendPercent')">{{ t('perf.totalReturnWithDividend') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-[var(--color-border)]">
@@ -656,9 +675,30 @@ function onSearchKeydown(event: KeyboardEvent) {
                   signed
                 />
               </td>
+              <td class="px-4 py-2.5 text-right font-mono font-semibold" data-testid="perf-row-total-return-with-dividend">
+                <template v-if="dividendsPending">
+                  <span class="text-[var(--color-text-muted)]">—</span>
+                </template>
+                <template v-else>
+                  <div :class="row.totalReturnWithDividend >= 0 ? 'pl-positive' : 'pl-negative'">
+                    <span class="privacy-mask">{{ formatSignedMoney(row.totalReturnWithDividend, currency) }}</span>
+                    <span class="ml-1 text-[11px]">({{ formatPercent(row.totalReturnWithDividendPercent) }})</span>
+                  </div>
+                  <SecondaryCurrency
+                    :amount="row.totalReturnWithDividend"
+                    :exchange-rate="exchangeRate"
+                    :has-rate="hasRate"
+                    variant="table"
+                    signed
+                  />
+                  <div v-if="row.netDividends > 0" class="privacy-mask text-[10px] font-normal text-[var(--color-text-muted)]">
+                    {{ t('perf.inclNetDividends', { amount: formatMoney(row.netDividends, currency) }) }}
+                  </div>
+                </template>
+              </td>
             </tr>
             <tr v-if="filteredPerfSymbols.length === 0">
-              <td colspan="7" class="py-8 text-center text-[var(--color-text-muted)]">{{ t('common.noResults') }}</td>
+              <td colspan="8" class="py-8 text-center text-[var(--color-text-muted)]">{{ t('common.noResults') }}</td>
             </tr>
           </tbody>
         </table>

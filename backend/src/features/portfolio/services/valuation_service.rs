@@ -123,24 +123,6 @@ impl ValuationService {
                             ]));
                         }
                     }
-                    for c_item in &s_res.closed_summaries {
-                        if !c_item.symbol.is_empty() && seen.insert(c_item.symbol.clone()) {
-                            candidates.push(HashMap::from([
-                                ("symbol".to_string(), c_item.symbol.clone()),
-                                ("assetType".to_string(), c_item.asset_type.clone()),
-                            ]));
-                        }
-                    }
-                    if let Some(tx_sums) = &s_res.transaction_summaries {
-                        for t_item in tx_sums {
-                            if !t_item.symbol.is_empty() && seen.insert(t_item.symbol.clone()) {
-                                candidates.push(HashMap::from([
-                                    ("symbol".to_string(), t_item.symbol.clone()),
-                                    ("assetType".to_string(), t_item.asset_type.clone()),
-                                ]));
-                            }
-                        }
-                    }
 
                     let has_pvd = candidates.iter().any(|c| {
                         c.get("assetType").map(String::as_str) == Some("provident-fund")
@@ -257,7 +239,7 @@ impl ValuationService {
                         exchange_rate: ex_rate,
                         pvd_policy_map: pvd_policies,
                     };
-                    this.cache.set(base_key_owned, val.clone(), Some(60.0));
+                    this.cache.set(base_key_owned, val.clone(), Some(120.0));
                     Ok(val)
                 })
                 .await;
@@ -281,7 +263,7 @@ impl ValuationService {
             Some(&base_data.pvd_policy_map),
         );
         if res.error.is_none() {
-            self.cache.set(cache_key, res.clone(), Some(60.0));
+            self.cache.set(cache_key, res.clone(), Some(120.0));
         }
         res
     }

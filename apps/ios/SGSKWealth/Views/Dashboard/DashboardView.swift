@@ -156,6 +156,9 @@ struct DashboardView: View {
         let divSubtitle: String? = isDivPending
             ? "Loading…"
             : (dividends != nil ? "Yield \(SgskFormatters.formatPercent(dividends?.portfolioDividendYield ?? 0, signed: false))" : nil)
+        let netDiv = dividends?.totalNetDividends ?? 0
+        let totalReturnWithDiv = s.totalReturn + netDiv
+        let totalReturnWithDivPct = s.totalInvested > 0 ? (totalReturnWithDiv / s.totalInvested) * 100 : 0
 
         return LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
             KpiCardView(
@@ -190,6 +193,14 @@ struct DashboardView: View {
                 subtitle: SgskFormatters.formatPercent(s.totalReturnPercent),
                 valueColor: SgskFormatters.plColor(s.totalReturn, theme: theme),
                 subtitleColor: SgskFormatters.plColor(s.totalReturn, theme: theme)
+            )
+            KpiCardView(
+                title: "Total Return (incl. Dividend)",
+                value: isDivPending ? "—" : SgskFormatters.formatSignedMoney(totalReturnWithDiv, currency: curr, privacy: priv),
+                subtitle: isDivPending ? "Loading…" : SgskFormatters.formatPercent(totalReturnWithDivPct),
+                valueColor: isDivPending ? theme.textMuted : SgskFormatters.plColor(totalReturnWithDiv, theme: theme),
+                subtitleColor: isDivPending ? theme.textMuted : SgskFormatters.plColor(totalReturnWithDiv, theme: theme),
+                accessibilityId: "kpi-total-return-with-dividend"
             )
         }
     }

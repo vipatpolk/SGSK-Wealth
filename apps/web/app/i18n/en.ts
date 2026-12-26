@@ -473,6 +473,8 @@ export const en = {
   'perf.sort.currentValue': 'Current Value',
   'perf.sort.realizedPL': 'Realized P/L',
   'perf.sort.unrealizedPL': 'Unrealized P/L',
+  'perf.sort.totalReturnWithDividendPct': 'Total Return (incl. Div) %',
+  'perf.sort.totalReturnWithDividendAmt': 'Total Return (incl. Div) Amount',
   'perf.totalReturnWithDividend': 'Total Return (incl. Dividend)',
   'perf.inclNetDividends': 'Incl. {amount} net div',
 

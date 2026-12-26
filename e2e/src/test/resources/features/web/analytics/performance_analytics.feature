@@ -86,7 +86,7 @@ Feature: Investment Performance & Analytics Engine
     Then the performance table should display at least 1 symbol row
 
   @TC-PRF-09
-  Scenario: TC-PRF-09: Performance toolbar sort controls and 7-column status pills work cleanly
+  Scenario: TC-PRF-09: Performance toolbar sort controls and 8-column status pills work cleanly
     When I select performance sort field "totalReturnPercent"
     And I toggle performance sort direction
     Then the performance table should display status pills and realized PL values

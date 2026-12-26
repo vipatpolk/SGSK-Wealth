@@ -165,39 +165,50 @@ export function useAuth() {
             (user?.user_metadata?.avatar_url as string) ||
             (user?.user_metadata?.picture as string) ||
             null;
-
-          if (userId) {
-            try {
-              const { data: prof } = await client
-                .from('user_profiles')
-                .select('display_name, avatar_url, role')
-                .eq('id', userId)
-                .maybeSingle();
-              if (prof?.display_name) displayName = prof.display_name;
-              if (prof?.avatar_url) avatarUrl = prof.avatar_url;
-            } catch {
-              // Fallback to user_metadata
-            }
-            await refreshIdentities();
-          } else {
-            applyIdentities([]);
-          }
         } catch {
           applyIdentities([]);
         }
       }
 
+      if (client && userId) {
+        void refreshIdentities();
+      } else {
+        applyIdentities([]);
+      }
+
+      const profilePromise =
+        client && userId
+          ? client
+              .from('user_profiles')
+              .select('display_name, avatar_url, role')
+              .eq('id', userId)
+              .maybeSingle()
+          : Promise.resolve({ data: null });
+
+      const mePromise = request<{
+        authenticated: boolean;
+        userId: string | null;
+        role: string;
+        canViewCloudPortfolio: boolean;
+        portfolioSource: 'google_sheets' | 'local';
+      }>('/auth/me', {
+        bearerToken: token,
+        userId,
+      });
+
+      const [profileRes, meRes] = await Promise.allSettled([profilePromise, mePromise]);
+
+      if (profileRes.status === 'fulfilled' && profileRes.value?.data) {
+        const prof = profileRes.value.data;
+        if (prof.display_name) displayName = prof.display_name;
+        if (prof.avatar_url) avatarUrl = prof.avatar_url;
+      }
+
       try {
-        const me = await request<{
-          authenticated: boolean;
-          userId: string | null;
-          role: string;
-          canViewCloudPortfolio: boolean;
-          portfolioSource: 'google_sheets' | 'local';
-        }>('/auth/me', {
-          bearerToken: token,
-          userId,
-        });
+        if (meRes.status !== 'fulfilled') {
+          throw meRes.reason;
+        }
+        const me = meRes.value;
 
         if (!me || typeof me.authenticated !== 'boolean') {
           throw new Error('Invalid /auth/me response');

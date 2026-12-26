@@ -336,7 +336,7 @@ impl DividendService {
                 );
 
                 if analytics.error.is_none() {
-                    this.cache.set(key_clone, analytics.clone(), Some(120.0));
+                    this.cache.set(key_clone, analytics.clone(), Some(300.0));
                 }
                 Ok(analytics)
             })

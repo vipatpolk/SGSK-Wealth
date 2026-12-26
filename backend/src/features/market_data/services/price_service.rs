@@ -321,7 +321,7 @@ impl PriceService {
                             currency: quote.currency,
                         };
                         if quote.price > 0.0 || !quote.name.is_empty() {
-                            this.cache.set(cache_key, data.clone(), Some(60.0));
+                            this.cache.set(cache_key, data.clone(), Some(120.0));
                         }
                         Ok((sym_owned, data))
                     }

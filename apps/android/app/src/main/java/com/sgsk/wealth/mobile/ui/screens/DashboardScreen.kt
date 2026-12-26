@@ -216,8 +216,14 @@ fun DashboardScreen(
                 }
             }
 
-            // 5 KPI Cards (2 + 2 + 1)
+            // 6 KPI Cards (2 + 2 + 2)
             item {
+                val totalReturnWithDiv = summary.totalReturn + dividends.totalNetDividends
+                val totalReturnWithDivPct = if (summary.totalInvested > 0.0) {
+                    (totalReturnWithDiv / summary.totalInvested) * 100.0
+                } else {
+                    0.0
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -259,26 +265,49 @@ fun DashboardScreen(
                             modifier = Modifier.weight(1f),
                         )
                     }
-                    // 5th KPI: Projected Dividends — strictly guarded with "—" while isDividendsPending
-                    KpiCard(
-                        label = stringResource(R.string.dash_projectedDividend),
-                        value = if (portfolioState.isDividendsPending) {
-                            "—"
-                        } else {
-                            Formatters.formatMoney(dividends.projectedAnnualDividends, currency, privacy)
-                        },
-                        subtitle = if (portfolioState.isDividendsPending) {
-                            stringResource(R.string.common_loadingDots)
-                        } else {
-                            "${stringResource(R.string.dash_currShort)} ${
-                                Formatters.formatPercent(dividends.portfolioDividendYield, signed = false)
-                            } · ${stringResource(R.string.dash_yocShort)} ${
-                                Formatters.formatPercent(dividends.portfolioYieldOnCost, signed = false)
-                            }"
-                        },
-                        valueColor = palette.financialDividend,
-                        modifier = Modifier.clickable { onNavigateToDividends() },
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val divRetColor = if (totalReturnWithDiv >= 0.0) palette.plPositive else palette.plNegative
+                        KpiCard(
+                            label = stringResource(R.string.perf_totalReturnWithDividend),
+                            value = if (portfolioState.isDividendsPending) {
+                                "—"
+                            } else {
+                                Formatters.formatSignedMoney(totalReturnWithDiv, currency, privacy)
+                            },
+                            subtitle = if (portfolioState.isDividendsPending) {
+                                stringResource(R.string.common_loadingDots)
+                            } else {
+                                Formatters.formatPercent(totalReturnWithDivPct)
+                            },
+                            valueColor = if (portfolioState.isDividendsPending) palette.textMuted else divRetColor,
+                            modifier = Modifier.weight(1f),
+                        )
+                        // 6th KPI: Projected Dividends — strictly guarded with "—" while isDividendsPending
+                        KpiCard(
+                            label = stringResource(R.string.dash_projectedDividend),
+                            value = if (portfolioState.isDividendsPending) {
+                                "—"
+                            } else {
+                                Formatters.formatMoney(dividends.projectedAnnualDividends, currency, privacy)
+                            },
+                            subtitle = if (portfolioState.isDividendsPending) {
+                                stringResource(R.string.common_loadingDots)
+                            } else {
+                                "${stringResource(R.string.dash_currShort)} ${
+                                    Formatters.formatPercent(dividends.portfolioDividendYield, signed = false)
+                                } · ${stringResource(R.string.dash_yocShort)} ${
+                                    Formatters.formatPercent(dividends.portfolioYieldOnCost, signed = false)
+                                }"
+                            },
+                            valueColor = palette.financialDividend,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onNavigateToDividends() },
+                        )
+                    }
                 }
             }
 

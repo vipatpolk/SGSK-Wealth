@@ -20,6 +20,58 @@ import {
 
 let inFlightRefresh: Promise<void> | null = null;
 
+const SWR_CACHE_KEY = 'sgsk_cloud_portfolio_swr_v1';
+const SWR_TTL_MS = 5 * 60 * 1000;
+
+interface CloudSwrSnapshot {
+  userId: string;
+  cachedAt: number;
+  exchangeRate: number;
+  holdings: PortfolioHoldingsResponse;
+  allocation: PortfolioAllocationResponse | null;
+  performance: PortfolioPerformanceResponse | null;
+  dividends: PortfolioDividendResponse | null;
+}
+
+function readSwrSnapshot(userId: string | null): CloudSwrSnapshot | null {
+  if (!userId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SWR_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as CloudSwrSnapshot;
+    if (
+      !parsed ||
+      parsed.userId !== userId ||
+      !parsed.holdings ||
+      typeof parsed.cachedAt !== 'number' ||
+      Date.now() - parsed.cachedAt > SWR_TTL_MS
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSwrSnapshot(snapshot: CloudSwrSnapshot) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(SWR_CACHE_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore sessionStorage quota errors
+  }
+}
+
+function clearSwrSnapshot() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(SWR_CACHE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function usePortfolioData() {
   const { authState } = useAuth();
   const { settings } = useUserSettings();
@@ -66,7 +118,20 @@ export function usePortfolioData() {
       dividendsError.value = null;
       dividendsLoading.value = false;
       if (source === 'google_sheets' && token) {
+        const snap = readSwrSnapshot(authState.value.userId);
+        if (snap) {
+          cloudHoldings.value = snap.holdings;
+          cloudAllocation.value = snap.allocation;
+          cloudPerformance.value = snap.performance;
+          cloudDividends.value = snap.dividends;
+          if (snap.exchangeRate > 0) {
+            exchangeRate.value = snap.exchangeRate;
+            hasRate.value = true;
+          }
+        }
         void refreshAll();
+      } else {
+        clearSwrSnapshot();
       }
     },
   );
@@ -236,6 +301,17 @@ export function usePortfolioData() {
         query: { tab_id: 'all', currency: settings.value.currency },
         timeoutMs: 45000,
       });
+      if (authState.value.userId && cloudHoldings.value) {
+        writeSwrSnapshot({
+          userId: authState.value.userId,
+          cachedAt: Date.now(),
+          exchangeRate: exchangeRate.value,
+          holdings: cloudHoldings.value,
+          allocation: cloudAllocation.value,
+          performance: cloudPerformance.value,
+          dividends: cloudDividends.value,
+        });
+      }
     } catch (err) {
       dividendsError.value = err instanceof Error ? err.message : 'Unable to load dividend data';
     } finally {
@@ -271,43 +347,83 @@ export function usePortfolioData() {
             ? { targetAllocation: settings.value.targetAllocations }
             : {};
 
-          // Warm valuation_base cache once before fanning out allocation, performance, and dividends.
-          const h = await request<PortfolioHoldingsResponse>('/portfolio/holdings', {
-            ...authOpts,
-            query: { tab_id: 'all', currency: curr },
-            timeoutMs: 30000,
-          });
-          cloudHoldings.value = h;
-          if (h.exchangeRate > 0) {
-            exchangeRate.value = h.exchangeRate;
-            hasRate.value = true;
-          }
-
-          const dividendsPromise = refreshDividends();
-          const [allocRes, perfRes] = await Promise.allSettled([
-            request<PortfolioAllocationResponse>('/portfolio/allocation', {
+          let bootstrapped = false;
+          try {
+            const boot = await request<{
+              holdings: PortfolioHoldingsResponse;
+              allocation: PortfolioAllocationResponse;
+              performance: PortfolioPerformanceResponse;
+            }>('/portfolio/bootstrap', {
               ...authOpts,
               method: 'POST',
               body: allocBody,
-              query: { currency: curr },
-              timeoutMs: 25000,
-            }),
-            request<PortfolioPerformanceResponse>('/portfolio/performance', {
-              ...authOpts,
-              query: { timeframe: 'ALL', currency: curr },
-              timeoutMs: 25000,
-            }),
-          ]);
-
-          if (allocRes.status === 'fulfilled') {
-            cloudAllocation.value = allocRes.value;
+              query: { tab_id: 'all', currency: curr },
+              timeoutMs: 30000,
+            });
+            if (boot?.holdings) {
+              cloudHoldings.value = boot.holdings;
+              if (boot.holdings.exchangeRate > 0) {
+                exchangeRate.value = boot.holdings.exchangeRate;
+                hasRate.value = true;
+              }
+              if (boot.allocation) cloudAllocation.value = boot.allocation;
+              if (boot.performance) cloudPerformance.value = boot.performance;
+              bootstrapped = true;
+            }
+          } catch {
+            // Fallback to individual endpoints when bootstrap is unavailable (e.g. older backend or E2E route mocks)
           }
-          if (perfRes.status === 'fulfilled') {
-            cloudPerformance.value = perfRes.value;
+
+          if (!bootstrapped) {
+            // Warm valuation_base cache once before fanning out allocation, performance, and dividends.
+            const h = await request<PortfolioHoldingsResponse>('/portfolio/holdings', {
+              ...authOpts,
+              query: { tab_id: 'all', currency: curr },
+              timeoutMs: 30000,
+            });
+            cloudHoldings.value = h;
+            if (h.exchangeRate > 0) {
+              exchangeRate.value = h.exchangeRate;
+              hasRate.value = true;
+            }
+
+            const [allocRes, perfRes] = await Promise.allSettled([
+              request<PortfolioAllocationResponse>('/portfolio/allocation', {
+                ...authOpts,
+                method: 'POST',
+                body: allocBody,
+                query: { currency: curr },
+                timeoutMs: 25000,
+              }),
+              request<PortfolioPerformanceResponse>('/portfolio/performance', {
+                ...authOpts,
+                query: { timeframe: 'ALL', currency: curr },
+                timeoutMs: 25000,
+              }),
+            ]);
+
+            if (allocRes.status === 'fulfilled') {
+              cloudAllocation.value = allocRes.value;
+            }
+            if (perfRes.status === 'fulfilled') {
+              cloudPerformance.value = perfRes.value;
+            }
+          }
+
+          const dividendsPromise = refreshDividends();
+          if (authState.value.userId && cloudHoldings.value) {
+            writeSwrSnapshot({
+              userId: authState.value.userId,
+              cachedAt: Date.now(),
+              exchangeRate: exchangeRate.value,
+              holdings: cloudHoldings.value,
+              allocation: cloudAllocation.value,
+              performance: cloudPerformance.value,
+              dividends: cloudDividends.value,
+            });
           }
           void dividendsPromise;
         } else {
-          await refreshExchangeRate();
           await refreshLocalPrices();
         }
       } catch (err) {

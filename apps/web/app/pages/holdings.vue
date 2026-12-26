@@ -304,7 +304,7 @@ function collapseAll() {
       </div>
     </div>
 
-    <PvdHoldings
+    <LazyPvdHoldings
       v-if="activeTab === 'provident-fund'"
       :positions="pvdPositions"
       :currency="holdings.currency"
@@ -759,7 +759,7 @@ function collapseAll() {
       </template>
     </template>
 
-    <FundFactsheetModal
+    <LazyFundFactsheetModal
       :open="Boolean(factsheetTarget)"
       :symbol="factsheetTarget?.symbol ?? null"
       :asset-type="factsheetTarget?.assetType"

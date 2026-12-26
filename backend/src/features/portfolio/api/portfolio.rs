@@ -5,10 +5,14 @@ use axum::extract::{Query, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{upstream_json_response, AppError};
-use crate::features::portfolio::models::allocation::TargetAllocationRequest;
+use crate::features::portfolio::models::allocation::{
+    PortfolioAllocationResponse, TargetAllocationRequest,
+};
+use crate::features::portfolio::models::performance::PortfolioPerformanceResponse;
+use crate::features::portfolio::models::portfolio::PortfolioHoldingsResponse;
 use crate::state::AppState;
 use crate::utils::auth::ApiKeyAuth;
 use crate::utils::supabase_auth::RequirePortfolioAuthorizedUser;
@@ -61,10 +65,62 @@ fn default_timeframe() -> String {
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
+        .route("/portfolio/bootstrap", post(get_portfolio_bootstrap))
         .route("/portfolio/holdings", get(get_portfolio_holdings))
         .route("/portfolio/performance", get(get_portfolio_performance))
         .route("/portfolio/allocation", post(get_portfolio_allocation))
         .route("/portfolio/dividend", get(get_portfolio_dividend))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PortfolioBootstrapResponse {
+    holdings: PortfolioHoldingsResponse,
+    allocation: PortfolioAllocationResponse,
+    performance: PortfolioPerformanceResponse,
+}
+
+async fn get_portfolio_bootstrap(
+    _api_key: ApiKeyAuth,
+    _user: RequirePortfolioAuthorizedUser,
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<HoldingsQuery>,
+    body: Bytes,
+) -> Result<Response, AppError> {
+    let req: Option<TargetAllocationRequest> = if body.iter().all(|b| b.is_ascii_whitespace()) {
+        None
+    } else {
+        Some(
+            serde_json::from_slice::<TargetAllocationRequest>(&body)
+                .map_err(|e| AppError::unprocessable(e.to_string()))?,
+        )
+    };
+    let targets = req.as_ref().map(|r| &r.target_allocation);
+
+    // Warm valuation_base once in-process before fanning out allocation and performance.
+    let holdings = state
+        .portfolio
+        .valuation_service
+        .get_portfolio_holdings(&q.tab_id, &q.currency)
+        .await;
+    let (allocation, performance) = tokio::join!(
+        state
+            .portfolio
+            .allocation_service
+            .calculate_allocation(targets, &q.currency),
+        state
+            .portfolio
+            .performance_service
+            .get_performance_analytics("ALL", None, None, &q.currency),
+    );
+
+    let err = holdings.error.clone();
+    let res = PortfolioBootstrapResponse {
+        holdings,
+        allocation,
+        performance,
+    };
+    Ok(upstream_json_response(&res, err.as_deref()))
 }
 
 async fn get_portfolio_holdings(

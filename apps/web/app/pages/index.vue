@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { displaySymbol, getAssetColor, getAssetType, getAssetTypeLabel, getSymbolName } from '@sgsk-wealth/domain';
+import {
+  calculateTotalReturnWithDividend,
+  displaySymbol,
+  getAssetColor,
+  getAssetType,
+  getAssetTypeLabel,
+  getSymbolName,
+} from '@sgsk-wealth/domain';
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
 useSeoMeta({
@@ -20,6 +27,9 @@ const { holdings, dividends, isDividendsPending, allocation, transactionSummarie
 const factsheetTarget = ref<{ symbol: string; assetType: string } | null>(null);
 
 const summary = computed(() => holdings.value.summary);
+const returnWithDividend = computed(() =>
+  calculateTotalReturnWithDividend(summary.value, dividends.value),
+);
 const netWorth = computed(() => (summary.value.totalValue > 0 ? summary.value.totalValue : summary.value.totalInvested));
 const marketPositions = computed(() => holdings.value.openPositions.filter((p) => p.assetType !== 'provident-fund'));
 const pvdPositions = computed(() => holdings.value.openPositions.filter((p) => p.assetType === 'provident-fund'));
@@ -109,7 +119,7 @@ function posName(pos: { symbol: string; name: string; nameTh?: string; assetType
         </UiAppButton>
       </div>
 
-      <div class="hero-kpi-grid mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div class="hero-kpi-grid mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <UiKpiStatCard
           id="kpi-invested"
           :label="t('dash.investedCapital')"
@@ -154,6 +164,24 @@ function posName(pos: { symbol: string; name: string; nameTh?: string; assetType
           secondary-signed
           masked
         />
+        <UiKpiStatCard
+          id="kpi-total-return-with-dividend"
+          data-testid="dashboard-total-return-with-dividend"
+          class="border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25"
+          :label="t('perf.totalReturnWithDividend')"
+          :value="isDividendsPending ? '—' : formatSignedMoney(returnWithDividend.totalReturnWithDividend, settings.currency)"
+          :subtext="isDividendsPending ? '' : formatPercent(returnWithDividend.totalReturnWithDividendPercent)"
+          :tone="isDividendsPending ? 'neutral' : (returnWithDividend.totalReturnWithDividend >= 0 ? 'positive' : 'negative')"
+          :secondary-amount="isDividendsPending ? undefined : returnWithDividend.totalReturnWithDividend"
+          :exchange-rate="exchangeRate"
+          :has-rate="hasRate"
+          secondary-signed
+          masked
+        >
+          <span v-if="!isDividendsPending" class="privacy-mask text-[10px] text-[var(--color-text-muted)]">
+            {{ t('perf.inclNetDividends', { amount: formatMoney(returnWithDividend.netDividends, settings.currency) }) }}
+          </span>
+        </UiKpiStatCard>
         <UiKpiStatCard
           id="kpi-dividends"
           :label="t('div.projected12m')"
@@ -332,7 +360,7 @@ function posName(pos: { symbol: string; name: string; nameTh?: string; assetType
       </div>
     </UiAppCard>
 
-    <FundFactsheetModal
+    <LazyFundFactsheetModal
       :open="Boolean(factsheetTarget)"
       :symbol="factsheetTarget?.symbol ?? null"
       :asset-type="factsheetTarget?.assetType"

@@ -466,9 +466,23 @@ function toggleSort(field: typeof sortField.value) {
                 {{ sym.projectedAnnualIncome > 0 ? formatMoney(sym.projectedAnnualIncome, settings.currency) : '—' }}
               </td>
               <td class="px-4 py-2.5 text-center">
-                <UiAppButton size="xs" @click="ledgerSymbol = sym.symbol">
-                  {{ t('div.ledger') }} ({{ recordsForSymbol(sym.symbol).length }})
-                </UiAppButton>
+                <button
+                  v-if="recordsForSymbol(sym.symbol).length > 0"
+                  :id="`btn-div-ledger-${sym.symbol}`"
+                  data-testid="div-ledger-btn"
+                  type="button"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                  :title="`${t('div.ledger')} (${recordsForSymbol(sym.symbol).length})`"
+                  :aria-label="`${t('div.ledger')} (${recordsForSymbol(sym.symbol).length})`"
+                  @click="ledgerSymbol = sym.symbol"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                  </svg>
+                </button>
               </td>
             </tr>
             <tr v-if="filteredSymbolSummaries.length === 0">

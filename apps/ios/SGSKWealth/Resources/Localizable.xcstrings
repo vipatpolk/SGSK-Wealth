@@ -7583,6 +7583,40 @@
         }
       }
     },
+    "perf.sort.totalReturnWithDividendPct": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total Return (incl. Div) %%"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ผลตอบแทนรวม (รวมปันผล) %%"
+          }
+        }
+      }
+    },
+    "perf.sort.totalReturnWithDividendAmt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total Return (incl. Div) Amount"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "มูลค่าผลตอบแทนรวม (รวมปันผล)"
+          }
+        }
+      }
+    },
     "perf.totalReturnWithDividend": {
       "extractionState": "manual",
       "localizations": {

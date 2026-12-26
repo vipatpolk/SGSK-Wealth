@@ -448,6 +448,8 @@
     <string name="perf_sort_currentValue">Current Value</string>
     <string name="perf_sort_realizedPL">Realized P/L</string>
     <string name="perf_sort_unrealizedPL">Unrealized P/L</string>
+    <string name="perf_sort_totalReturnWithDividendPct">Total Return (incl. Div) %%</string>
+    <string name="perf_sort_totalReturnWithDividendAmt">Total Return (incl. Div) Amount</string>
     <string name="perf_totalReturnWithDividend">Total Return (incl. Dividend)</string>
     <string name="perf_inclNetDividends">Incl. %1$s net div</string>
     <string name="div_title">Dividends &amp; Passive Income</string>

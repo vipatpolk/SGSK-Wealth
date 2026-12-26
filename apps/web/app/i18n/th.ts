@@ -475,6 +475,8 @@ export const th: Record<TranslationKey, string> = {
   'perf.sort.currentValue': 'มูลค่าปัจจุบัน',
   'perf.sort.realizedPL': 'กำไร/ขาดทุนรับรู้แล้ว',
   'perf.sort.unrealizedPL': 'กำไร/ขาดทุนยังไม่รับรู้',
+  'perf.sort.totalReturnWithDividendPct': 'ผลตอบแทนรวม (รวมปันผล) %',
+  'perf.sort.totalReturnWithDividendAmt': 'มูลค่าผลตอบแทนรวม (รวมปันผล)',
   'perf.totalReturnWithDividend': 'ผลตอบแทนรวม (รวมปันผล)',
   'perf.inclNetDividends': 'รวมปันผลสุทธิ {amount}',
 
