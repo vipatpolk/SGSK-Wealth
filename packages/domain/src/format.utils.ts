@@ -109,6 +109,9 @@ export function getSymbolName(
   if (!name) return '';
 
   const symUpper = symbol.toUpperCase().trim();
+  if (name.toUpperCase() === symUpper) {
+    return displaySymbol(symbol);
+  }
 
   // Strip Thai stock prefix (e.g. "PTT_PETROLEUM..." -> "PETROLEUM...")
   if (symUpper.endsWith('.BK')) {
@@ -158,6 +161,28 @@ export function resolveSymbolName(
     pricesMap.get(symbol + '.BK') ||
     pricesMap.get(symbol.replace(/\.BK$/i, ''));
   return getSymbolName(symbol, entry?.name || '', lang, entry?.nameTh || '', assetType);
+}
+
+/**
+ * Resolves the canonical localized display name for any portfolio/performance/dividend item,
+ * falling back cleanly to `displaySymbol` without ever leaking internal suffixes (.CRYPTO, .FUND, .BK).
+ */
+export function resolveDisplaySymbolName(
+  item: {
+    symbol: string;
+    displaySymbol?: string;
+    name?: string;
+    nameTh?: string;
+    assetType?: string;
+  },
+  lang: AppLang = 'en'
+): string {
+  return (
+    getSymbolName(item.symbol, item.name || '', lang, item.nameTh || '', item.assetType) ||
+    displaySymbol(item.name || '') ||
+    item.displaySymbol ||
+    displaySymbol(item.symbol)
+  );
 }
 
 /**

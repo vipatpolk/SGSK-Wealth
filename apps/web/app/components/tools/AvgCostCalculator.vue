@@ -4,7 +4,7 @@ import {
   displaySymbol,
   getAssetTypeLabel,
   getQuickAdjustedPrice,
-  getSymbolName,
+  resolveDisplaySymbolName,
   simulateAvgCost,
   solveTargetAvgCostGoal,
 } from '@sgsk-wealth/domain';
@@ -29,8 +29,8 @@ const assetFilterTabs = computed(() => [
   { id: 'bond', label: t('asset.short.bond') },
 ]);
 
-function posDisplayName(pos: { symbol: string; name: string; nameTh?: string; assetType: string }) {
-  return getSymbolName(pos.symbol, pos.name, language.value, pos.nameTh, pos.assetType) || pos.name;
+function posDisplayName(pos: { symbol: string; displaySymbol?: string; name: string; nameTh?: string; assetType: string }) {
+  return resolveDisplaySymbolName(pos, language.value);
 }
 
 const openMarketPositions = computed(() =>

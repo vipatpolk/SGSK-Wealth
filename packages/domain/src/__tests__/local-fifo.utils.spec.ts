@@ -189,4 +189,49 @@ describe('local-fifo.utils', () => {
     expect(openSummaries.find((s) => s.pvdFundName === 'BBL Master Fund')?.totalShares).toBe(200);
     expect(openSummaries.find((s) => s.pvdFundName === 'BBL Master Fund')?.pvdAmcName).toBe('BBLAM');
   });
+
+  it('uses suffix-free fallback names for open and closed .CRYPTO and .FUND positions without pricesMap', () => {
+    const txs: LocalTransaction[] = [
+      makeTx({ symbol: 'BTC.CRYPTO', date: '2025-01-10', quantity: 1, price: 90000, currency: 'USD', assetType: 'crypto', txType: 'BUY' }),
+      makeTx({ symbol: 'SCBSFF.FUND', date: '2025-01-10', quantity: 100, price: 10, currency: 'THB', assetType: 'mutual-fund', txType: 'BUY' }),
+      makeTx({ symbol: 'SCBSFF.FUND', date: '2025-02-10', quantity: -100, price: 11, currency: 'THB', assetType: 'mutual-fund', txType: 'SELL' }),
+    ];
+
+    const holdings = buildLocalHoldingsResponse(txs, 'all', 'THB', new Map(), 35, 'en');
+    expect(holdings.openPositions.find((p) => p.symbol === 'BTC.CRYPTO')?.name).toBe('BTC');
+    expect(holdings.closedPositions.find((p) => p.symbol === 'SCBSFF.FUND')?.name).toBe('SCBSFF');
+
+    const perf = buildLocalPerformanceResponse(txs, 'ALL', '', '', 'THB', new Map(), 35, 'en');
+    expect(perf.symbolPerformance.find((s) => s.symbol === 'BTC.CRYPTO')?.name).toBe('BTC');
+    expect(perf.symbolPerformance.find((s) => s.symbol === 'SCBSFF.FUND')?.name).toBe('SCBSFF');
+  });
+
+  it('produces identical outputs when reusing precomputed FIFO and holdings', () => {
+    const txs: LocalTransaction[] = [
+      makeTx({ symbol: 'AAPL', date: '2025-01-10', quantity: 10, price: 100, currency: 'USD', assetType: 'us-stock', txType: 'BUY' }),
+      makeTx({ symbol: 'AAPL', date: '2025-03-10', quantity: 10, price: 0.5, currency: 'USD', assetType: 'us-stock', txType: 'DIVIDEND' }),
+      makeTx({ symbol: 'PTT.BK', date: '2025-02-01', quantity: 100, price: 35, currency: 'THB', assetType: 'thai-stock', txType: 'BUY' }),
+    ];
+    const prices = new Map<string, PriceData>([
+      ['AAPL', { symbol: 'AAPL', price: 120, currency: 'USD', name: 'Apple Inc.' }],
+      ['PTT.BK', { symbol: 'PTT.BK', price: 38, currency: 'THB', name: 'PTT' }],
+    ]);
+
+    const fifo = processLocalTransactionsFifo(txs);
+    const hDirect = buildLocalHoldingsResponse(txs, 'all', 'THB', prices, 35, 'en');
+    const hPre = buildLocalHoldingsResponse(txs, 'all', 'THB', prices, 35, 'en', fifo);
+    expect(hPre).toEqual(hDirect);
+
+    const aDirect = buildLocalAllocationResponse(txs, undefined, 'THB', prices, 35, 'en');
+    const aPre = buildLocalAllocationResponse(txs, undefined, 'THB', prices, 35, 'en', hPre);
+    expect(aPre).toEqual(aDirect);
+
+    const pDirect = buildLocalPerformanceResponse(txs, 'ALL', '', '', 'THB', prices, 35, 'en');
+    const pPre = buildLocalPerformanceResponse(txs, 'ALL', '', '', 'THB', prices, 35, 'en', hPre);
+    expect(pPre).toEqual(pDirect);
+
+    const dDirect = buildLocalDividendResponse(txs, 'THB', prices, 35, 'en');
+    const dPre = buildLocalDividendResponse(txs, 'THB', prices, 35, 'en', hPre);
+    expect(dPre).toEqual(dDirect);
+  });
 });

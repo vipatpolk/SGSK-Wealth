@@ -128,6 +128,15 @@ impl ValuationService {
                             ]));
                         }
                     }
+                    for c_item in &s_res.closed_summaries {
+                        if !c_item.symbol.is_empty() && seen.insert(c_item.symbol.clone()) {
+                            candidates.push(HashMap::from([
+                                ("symbol".to_string(), c_item.symbol.clone()),
+                                ("assetType".to_string(), c_item.asset_type.clone()),
+                                ("metadataOnly".to_string(), "true".to_string()),
+                            ]));
+                        }
+                    }
 
                     let has_pvd = candidates.iter().any(|c| {
                         c.get("assetType").map(String::as_str) == Some("provident-fund")
@@ -675,7 +684,15 @@ impl ValuationService {
                 });
             }
 
-            let name = pd.and_then(|p| p.name.as_deref()).unwrap_or("").to_string();
+            let mut name = pd.and_then(|p| p.name.as_deref()).unwrap_or("").to_string();
+            if name.is_empty()
+                && (closed_summary.asset_type == "provident-fund"
+                    || sym.to_uppercase().starts_with("PVD"))
+            {
+                name = default_pvd_name(&sym.to_uppercase())
+                    .map(str::to_string)
+                    .unwrap_or_default();
+            }
             let name_th = pd
                 .and_then(|p| p.name_th.as_deref())
                 .unwrap_or("")

@@ -6,7 +6,7 @@ import {
   getPriceFormat,
   getQuantityFormat,
   getSymbolColor,
-  getSymbolName,
+  resolveDisplaySymbolName,
 } from '@sgsk-wealth/domain';
 
 type RiskTier = 'low' | 'moderate' | 'high' | 'very-high' | 'unknown';
@@ -97,10 +97,9 @@ const policies = computed(() => {
     const principal = employeePrincipal + employerPrincipal || totalCost;
     const earnings = explicit ? employeeEarnings + employerEarnings : holdingValue - totalCost;
     const name =
-      getSymbolName(position.symbol, position.name || '', language.value, position.nameTh || '', position.assetType) ||
-      position.policyName?.trim() ||
-      position.displaySymbol ||
-      displaySymbol(position.symbol);
+      position.name || position.nameTh
+        ? resolveDisplaySymbolName(position, language.value)
+        : position.policyName?.trim() || position.displaySymbol || displaySymbol(position.symbol);
     const amcKey = (position.pvdAmcId || position.pvdAmcName || position.pvdFundName || 'unassigned').trim();
     const amcLabel =
       (language.value === 'th'

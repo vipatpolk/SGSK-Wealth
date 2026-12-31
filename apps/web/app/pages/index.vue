@@ -5,7 +5,7 @@ import {
   getAssetColor,
   getAssetType,
   getAssetTypeLabel,
-  getSymbolName,
+  resolveDisplaySymbolName,
 } from '@sgsk-wealth/domain';
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
@@ -132,7 +132,7 @@ const recentTrades = computed(() => {
         id: tx.id || `${sym}-${tx.date}-${tx.quantity}`,
         symbol: sym,
         displaySymbol: displaySymbol(sym),
-        name: getSymbolName(sym, '', settings.value.language, '', at) || displaySymbol(sym),
+        name: resolveDisplaySymbolName({ symbol: sym, assetType: at }, settings.value.language),
         assetType: at,
         type: normalizedType,
         date: tx.date,
@@ -144,8 +144,8 @@ const recentTrades = computed(() => {
   return list.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
 });
 
-function posName(pos: { symbol: string; name: string; nameTh?: string; assetType: string }) {
-  return getSymbolName(pos.symbol, pos.name, settings.value.language, pos.nameTh, pos.assetType) || pos.name;
+function posName(pos: { symbol: string; displaySymbol?: string; name: string; nameTh?: string; assetType: string }) {
+  return resolveDisplaySymbolName(pos, settings.value.language);
 }
 </script>
 

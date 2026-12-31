@@ -423,7 +423,7 @@ fun AnalyticsScreen(
                                 performance.topGainers.forEach { sym ->
                                     PerformanceSymbolRow(
                                         symbol = sym.displaySymbol,
-                                        name = sym.name,
+                                        name = sym.name.ifBlank { sym.displaySymbol }.let { if (it.equals(sym.symbol, ignoreCase = true)) sym.displaySymbol else it },
                                         amountText = Formatters.formatSignedMoney(sym.totalReturnAmount, currency, privacy),
                                         pctText = Formatters.formatPercent(sym.totalReturnPercent),
                                         positive = true,
@@ -448,7 +448,7 @@ fun AnalyticsScreen(
                                 performance.topLosers.forEach { sym ->
                                     PerformanceSymbolRow(
                                         symbol = sym.displaySymbol,
-                                        name = sym.name,
+                                        name = sym.name.ifBlank { sym.displaySymbol }.let { if (it.equals(sym.symbol, ignoreCase = true)) sym.displaySymbol else it },
                                         amountText = Formatters.formatSignedMoney(sym.totalReturnAmount, currency, privacy),
                                         pctText = Formatters.formatPercent(sym.totalReturnPercent),
                                         positive = false,

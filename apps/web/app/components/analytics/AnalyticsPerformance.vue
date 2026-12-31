@@ -8,7 +8,7 @@ import {
   getAssetColor,
   getAssetTypeLabel,
   getSymbolColor,
-  getSymbolName,
+  resolveDisplaySymbolName,
 } from '@sgsk-wealth/domain';
 
 type PerfSortField =
@@ -73,8 +73,8 @@ const assetTypeOptions = computed(() => {
   ];
 });
 
-function symDisplayName(s: { symbol: string; name?: string; nameTh?: string; assetType?: string }) {
-  return getSymbolName(s.symbol, s.name || '', language.value, s.nameTh || '', s.assetType) || s.name || s.symbol;
+function symDisplayName(s: { symbol: string; displaySymbol?: string; name?: string; nameTh?: string; assetType?: string }) {
+  return resolveDisplaySymbolName(s, language.value);
 }
 
 function getStatusLabel(status?: string): string {
@@ -126,17 +126,26 @@ const maxAbsReturnPercent = computed(() =>
   Math.max(1, ...assetTypePerformance.value.map((a) => Math.abs(a.totalReturnPercent))),
 );
 
+const enrichedSymbols = computed(() =>
+  (props.performance.symbolPerformance || []).map((s) => {
+    const displaySym = s.displaySymbol || displaySymbol(s.symbol);
+    const displayName = resolveDisplaySymbolName(s, language.value);
+    return {
+      ...s,
+      ...calculateSymbolReturnWithDividend(s, netDividendsBySymbol.value),
+      displaySym,
+      displayName,
+      assetLabel: getAssetTypeLabel(s.assetType, undefined, language.value),
+      color: getSymbolColor(s.symbol),
+      searchText: `${s.symbol} ${s.name || ''} ${s.nameTh || ''} ${displayName}`.toLowerCase(),
+    };
+  }),
+);
+
 const searchFilteredBase = computed(() => {
   const q = perfSearch.value.trim().toLowerCase();
-  return (props.performance.symbolPerformance || []).filter((s) => {
-    if (!q) return true;
-    return (
-      s.symbol.toLowerCase().includes(q) ||
-      (s.name || '').toLowerCase().includes(q) ||
-      (s.nameTh || '').toLowerCase().includes(q) ||
-      symDisplayName(s).toLowerCase().includes(q)
-    );
-  });
+  if (!q) return enrichedSymbols.value;
+  return enrichedSymbols.value.filter((s) => s.searchText.includes(q));
 });
 
 const topGainers = computed(() =>
@@ -155,39 +164,17 @@ const topLosers = computed(() =>
 
 const autocompleteSuggestions = computed(() => {
   const q = perfSearch.value.trim().toLowerCase();
-  const list = props.performance.symbolPerformance || [];
-  const matched = q
-    ? list.filter((s) => {
-        const loc = symDisplayName(s).toLowerCase();
-        return (
-          s.symbol.toLowerCase().includes(q) ||
-          (s.name || '').toLowerCase().includes(q) ||
-          (s.nameTh || '').toLowerCase().includes(q) ||
-          loc.includes(q)
-        );
-      })
-    : list;
-  return matched.map((s) => ({
-    ...s,
-    displaySym: s.displaySymbol || displaySymbol(s.symbol),
-    displayName: symDisplayName(s),
-    assetLabel: getAssetTypeLabel(s.assetType, undefined, language.value),
-    color: getSymbolColor(s.symbol),
-  }));
+  if (!q) return enrichedSymbols.value;
+  return enrichedSymbols.value.filter((s) => s.searchText.includes(q));
 });
 
 const filteredPerfSymbols = computed(() => {
   const mult = perfSortDir.value === 'asc' ? 1 : -1;
-  const rows = searchFilteredBase.value
-    .filter((s) => {
-      if (perfAssetFilter.value !== 'all' && s.assetType !== perfAssetFilter.value) return false;
-      if (perfStatusFilter.value !== 'all' && (s.status || 'OPEN').toLowerCase() !== perfStatusFilter.value) return false;
-      return true;
-    })
-    .map((s) => ({
-      ...s,
-      ...calculateSymbolReturnWithDividend(s, netDividendsBySymbol.value),
-    }));
+  const rows = searchFilteredBase.value.filter((s) => {
+    if (perfAssetFilter.value !== 'all' && s.assetType !== perfAssetFilter.value) return false;
+    if (perfStatusFilter.value !== 'all' && (s.status || 'OPEN').toLowerCase() !== perfStatusFilter.value) return false;
+    return true;
+  });
   return [...rows].sort((a, b) => {
     if (perfSortField.value === 'symbol') return a.symbol.localeCompare(b.symbol) * mult;
     if (perfSortField.value === 'investedCost') return ((a.investedCost ?? 0) - (b.investedCost ?? 0)) * mult;

@@ -20,7 +20,7 @@ import {
 
 let inFlightRefresh: Promise<void> | null = null;
 
-const SWR_CACHE_KEY = 'sgsk_cloud_portfolio_swr_v1';
+const SWR_CACHE_KEY = 'sgsk_cloud_portfolio_swr_v2';
 const SWR_TTL_MS = 5 * 60 * 1000;
 
 interface CloudSwrSnapshot {
@@ -151,6 +151,8 @@ export function usePortfolioData() {
     }
   }
 
+  const localFifo = computed(() => processLocalTransactionsFifo(transactions.value));
+
   const holdings = computed<PortfolioHoldingsResponse>(() => {
     if (authState.value.portfolioSource === 'google_sheets' && cloudHoldings.value) {
       return convertHoldingsResponseCurrency(
@@ -166,6 +168,7 @@ export function usePortfolioData() {
       pricesMap.value,
       exchangeRate.value,
       settings.value.language,
+      localFifo.value,
     );
   });
 
@@ -176,7 +179,7 @@ export function usePortfolioData() {
     ) {
       return cloudHoldings.value.transactionSummaries;
     }
-    return processLocalTransactionsFifo(transactions.value).transactionSummaries;
+    return localFifo.value.transactionSummaries;
   });
 
   const dividends = computed<PortfolioDividendResponse>(() => {
@@ -193,22 +196,29 @@ export function usePortfolioData() {
       pricesMap.value,
       exchangeRate.value,
       settings.value.language,
+      holdings.value,
     );
   });
 
   async function refreshLocalPrices() {
-    const { openSummaries } = processLocalTransactionsFifo(transactions.value);
-    if (openSummaries.length === 0) {
+    const { openSummaries, closedSummaries } = localFifo.value;
+    if (openSummaries.length === 0 && closedSummaries.length === 0) {
       await refreshExchangeRate();
       return;
     }
 
     const seen = new Set<string>();
-    const summaries: { symbol: string; assetType?: string }[] = [];
+    const summaries: { symbol: string; assetType?: string; metadataOnly?: string }[] = [];
     for (const s of openSummaries) {
       if (!seen.has(s.symbol)) {
         seen.add(s.symbol);
         summaries.push({ symbol: s.symbol, assetType: s.assetType });
+      }
+    }
+    for (const s of closedSummaries) {
+      if (!seen.has(s.symbol)) {
+        seen.add(s.symbol);
+        summaries.push({ symbol: s.symbol, assetType: s.assetType, metadataOnly: 'true' });
       }
     }
 
@@ -267,6 +277,7 @@ export function usePortfolioData() {
       pricesMap.value,
       exchangeRate.value,
       settings.value.language,
+      holdings.value,
     );
   });
 
@@ -287,6 +298,7 @@ export function usePortfolioData() {
       pricesMap.value,
       exchangeRate.value,
       settings.value.language,
+      timeframe === 'ALL' && !startDate && !endDate ? holdings.value : undefined,
     );
   }
 

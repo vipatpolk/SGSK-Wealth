@@ -6,6 +6,9 @@ use encoding_rs::WINDOWS_874;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tokio::sync::Semaphore;
+
+const MAX_CONCURRENT_YAHOO: usize = 10;
 
 use crate::config::settings::Settings;
 use crate::features::market_data::services::nav_service::NavService;
@@ -40,22 +43,6 @@ impl From<YahooDividend> for StockDividendEvent {
 pub struct PricesAndRateResponse {
     pub prices: HashMap<String, PriceData>,
     pub rate: f64,
-}
-
-pub fn common_crypto_name(base: &str) -> Option<&'static str> {
-    match base {
-        "BTC" => Some("Bitcoin"),
-        "ETH" => Some("Ethereum"),
-        "SOL" => Some("Solana"),
-        "USDT" => Some("Tether USDt"),
-        "BNB" => Some("BNB"),
-        "XRP" => Some("XRP"),
-        "ADA" => Some("Cardano"),
-        "DOGE" => Some("Dogecoin"),
-        "DOT" => Some("Polkadot"),
-        "AVAX" => Some("Avalanche"),
-        _ => None,
-    }
 }
 
 pub fn parse_set_listed_companies_html(raw_bytes: &[u8]) -> HashMap<String, String> {
@@ -217,6 +204,11 @@ impl PriceService {
                 .unwrap_or(false)
     }
 
+    pub fn is_metadata_only(s: &HashMap<String, String>) -> bool {
+        s.get("metadataOnly")
+            .is_some_and(|v| v.eq_ignore_ascii_case("true"))
+    }
+
     pub async fn fetch_prices(
         &self,
         summaries: &[HashMap<String, String>],
@@ -225,72 +217,118 @@ impl PriceService {
             return HashMap::new();
         }
 
-        let stock_symbols: Vec<String> = summaries
-            .iter()
-            .filter(|s| !Self::is_fund(s) && !Self::is_crypto(s) && !Self::is_pvd(s))
-            .filter_map(|s| s.get("symbol").cloned())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
+        let mut live_stocks_set = HashSet::new();
+        let mut meta_stocks_set = HashSet::new();
+        let mut live_thai_set = HashSet::new();
+        let mut meta_thai_set = HashSet::new();
+        let mut live_crypto_set = HashSet::new();
+        let mut meta_crypto_set = HashSet::new();
+        let mut live_fund_set = HashSet::new();
+        let mut meta_fund_set = HashSet::new();
 
-        let thai_stock_symbols: HashSet<String> = summaries
-            .iter()
-            .filter(|s| {
-                (s.get("assetType").map(String::as_str) == Some("thai-stock")
-                    || s.get("symbol")
-                        .map(|sym| sym.to_uppercase().ends_with(".BK"))
-                        .unwrap_or(false))
-                    && !Self::is_fund(s)
-                    && !Self::is_crypto(s)
-                    && !Self::is_pvd(s)
-            })
-            .filter_map(|s| s.get("symbol").cloned())
-            .collect();
+        for s in summaries {
+            let Some(sym) = s.get("symbol").filter(|sym| !sym.is_empty()) else {
+                continue;
+            };
+            let meta_only = Self::is_metadata_only(s);
 
-        let crypto_symbols: Vec<String> = summaries
-            .iter()
-            .filter(|s| Self::is_crypto(s))
-            .filter_map(|s| s.get("symbol").cloned())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
+            if Self::is_pvd(s) {
+                continue;
+            } else if Self::is_fund(s) {
+                if meta_only {
+                    meta_fund_set.insert(sym.clone());
+                } else {
+                    live_fund_set.insert(sym.clone());
+                }
+            } else if Self::is_crypto(s) {
+                if meta_only {
+                    meta_crypto_set.insert(sym.clone());
+                } else {
+                    live_crypto_set.insert(sym.clone());
+                }
+            } else {
+                let is_thai = s.get("assetType").map(String::as_str) == Some("thai-stock")
+                    || sym.to_uppercase().ends_with(".BK");
+                if meta_only {
+                    meta_stocks_set.insert(sym.clone());
+                    if is_thai {
+                        meta_thai_set.insert(sym.clone());
+                    }
+                } else {
+                    live_stocks_set.insert(sym.clone());
+                    if is_thai {
+                        live_thai_set.insert(sym.clone());
+                    }
+                }
+            }
+        }
 
-        let fund_symbols: Vec<String> = summaries
-            .iter()
-            .filter(|s| Self::is_fund(s))
-            .filter_map(|s| s.get("symbol").cloned())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
+        meta_stocks_set.retain(|sym| !live_stocks_set.contains(sym));
+        meta_thai_set.retain(|sym| !live_stocks_set.contains(sym));
+        meta_crypto_set.retain(|sym| !live_crypto_set.contains(sym));
+        meta_fund_set.retain(|sym| !live_fund_set.contains(sym));
 
-        let stock_fut = async {
-            if stock_symbols.is_empty() {
+        let live_stock_symbols: Vec<String> = live_stocks_set.into_iter().collect();
+        let meta_stock_symbols: Vec<String> = meta_stocks_set.into_iter().collect();
+        let live_crypto_symbols: Vec<String> = live_crypto_set.into_iter().collect();
+        let meta_crypto_symbols: Vec<String> = meta_crypto_set.into_iter().collect();
+        let live_fund_symbols: Vec<String> = live_fund_set.into_iter().collect();
+        let meta_fund_symbols: Vec<String> = meta_fund_set.into_iter().collect();
+
+        let live_stock_fut = async {
+            if live_stock_symbols.is_empty() {
                 HashMap::new()
             } else {
-                self.fetch_stock_prices(&stock_symbols, Some(&thai_stock_symbols))
+                self.fetch_stock_prices(&live_stock_symbols, Some(&live_thai_set))
+                    .await
+            }
+        };
+        let meta_stock_fut = async {
+            if meta_stock_symbols.is_empty() {
+                HashMap::new()
+            } else {
+                self.fetch_stock_metadata_only(&meta_stock_symbols, Some(&meta_thai_set))
                     .await
             }
         };
         let crypto_fut = async {
-            if crypto_symbols.is_empty() {
+            if live_crypto_symbols.is_empty() && meta_crypto_symbols.is_empty() {
                 HashMap::new()
             } else {
-                self.fetch_crypto_prices(&crypto_symbols).await
+                self.fetch_crypto_prices_split(&live_crypto_symbols, &meta_crypto_symbols)
+                    .await
             }
         };
-        let fund_fut = async {
-            if fund_symbols.is_empty() {
+        let live_fund_fut = async {
+            if live_fund_symbols.is_empty() {
                 HashMap::new()
             } else {
-                self.nav_service.fetch_fund_navs(&fund_symbols).await
+                self.nav_service.fetch_fund_navs(&live_fund_symbols).await
+            }
+        };
+        let meta_fund_fut = async {
+            if meta_fund_symbols.is_empty() {
+                HashMap::new()
+            } else {
+                self.nav_service
+                    .fetch_fund_metadata_only(&meta_fund_symbols)
+                    .await
             }
         };
 
-        let (stocks, cryptos, funds) = tokio::join!(stock_fut, crypto_fut, fund_fut);
+        let (live_stocks, meta_stocks, cryptos, live_funds, meta_funds) = tokio::join!(
+            live_stock_fut,
+            meta_stock_fut,
+            crypto_fut,
+            live_fund_fut,
+            meta_fund_fut
+        );
         let mut merged = HashMap::new();
-        merged.extend(stocks);
+        merged.extend(meta_stocks);
+        merged.extend(live_stocks);
         merged.extend(cryptos);
-        merged.extend(funds);
+        merged.extend(meta_funds);
+        merged.extend(live_funds);
         merged
     }
 
@@ -438,11 +476,14 @@ impl PriceService {
             .collect();
 
         let stocks_fut = async {
+            let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_YAHOO));
             let mut handles = Vec::with_capacity(symbols.len());
             for sym in symbols {
                 let svc = self.clone();
                 let sym_owned = sym.clone();
+                let sem_clone = Arc::clone(&sem);
                 handles.push(tokio::spawn(async move {
+                    let _permit = sem_clone.acquire_owned().await.ok();
                     svc.fetch_single_stock(&sym_owned).await
                 }));
             }
@@ -494,6 +535,156 @@ impl PriceService {
             }
         }
         price_map
+    }
+
+    pub async fn fetch_stock_metadata_only(
+        &self,
+        symbols: &[String],
+        thai_symbols: Option<&HashSet<String>>,
+    ) -> HashMap<String, PriceData> {
+        static BK_SUFFIX_RE: OnceLock<Regex> = OnceLock::new();
+        let bk_re = BK_SUFFIX_RE.get_or_init(|| Regex::new(r"(?i)\.BK$").expect("valid regex"));
+
+        let resolved_thai: HashSet<String> = symbols
+            .iter()
+            .filter(|sym| {
+                sym.to_uppercase().ends_with(".BK")
+                    || thai_symbols.is_some_and(|set| set.contains(*sym))
+            })
+            .cloned()
+            .collect();
+
+        let set_names = if !resolved_thai.is_empty() {
+            self.fetch_set_listed_company_names().await
+        } else {
+            HashMap::new()
+        };
+
+        let mut price_map = HashMap::new();
+        let mut fallback_symbols = Vec::new();
+
+        for sym in symbols {
+            if resolved_thai.contains(sym) {
+                let base_sym = bk_re.replace(sym.trim(), "").trim().to_uppercase();
+                if let Some((th_name, en_name)) = set_names.get(&base_sym) {
+                    if !th_name.is_empty() || !en_name.is_empty() {
+                        let final_en = if !en_name.is_empty() {
+                            en_name.clone()
+                        } else {
+                            th_name.clone()
+                        };
+                        price_map.insert(
+                            sym.clone(),
+                            PriceData {
+                                symbol: sym.clone(),
+                                name: Some(final_en),
+                                name_th: Some(th_name.clone()),
+                                price: 0.0,
+                                currency: "THB".to_string(),
+                            },
+                        );
+                        continue;
+                    }
+                }
+            }
+            fallback_symbols.push(sym.clone());
+        }
+
+        if !fallback_symbols.is_empty() {
+            let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_YAHOO));
+            let mut handles = Vec::with_capacity(fallback_symbols.len());
+            for sym in fallback_symbols {
+                let svc = self.clone();
+                let sem_clone = Arc::clone(&sem);
+                handles.push(tokio::spawn(async move {
+                    let _permit = sem_clone.acquire_owned().await.ok();
+                    svc.fetch_single_stock_metadata(&sym).await
+                }));
+            }
+            for h in handles {
+                if let Ok((sym, data)) = h.await {
+                    let has_name = data.name.as_deref().is_some_and(|n| !n.is_empty());
+                    if data.price > 0.0 || has_name {
+                        price_map.insert(sym, data);
+                    }
+                }
+            }
+        }
+
+        price_map
+    }
+
+    async fn fetch_single_stock_metadata(&self, symbol: &str) -> (String, PriceData) {
+        if let Some(cached_live) = self
+            .cache
+            .get::<PriceData>(&format!("stock_price_{symbol}"))
+        {
+            return (symbol.to_string(), cached_live);
+        }
+        let cache_key = format!("stock_meta_{symbol}");
+        if let Some(cached) = self.cache.get::<PriceData>(&cache_key) {
+            return (symbol.to_string(), cached);
+        }
+
+        let this = self.clone();
+        let sym_owned = symbol.to_string();
+        let sf_key = cache_key.clone();
+
+        let res: Result<(String, PriceData), String> = self
+            .singleflight
+            .execute(&sf_key, move || async move {
+                if let Some(c) = this.cache.get::<PriceData>(&cache_key) {
+                    return Ok((sym_owned.clone(), c));
+                }
+                let yahoo_symbol = to_yahoo_symbol(&sym_owned);
+                match this.yf_client.get_quote(&yahoo_symbol).await {
+                    Ok(quote) => {
+                        let data = PriceData {
+                            symbol: sym_owned.clone(),
+                            name: Some(quote.name.clone()),
+                            name_th: Some(String::new()),
+                            price: 0.0,
+                            currency: quote.currency,
+                        };
+                        if !quote.name.is_empty() {
+                            this.cache.set(cache_key, data.clone(), Some(86400.0));
+                        }
+                        Ok((sym_owned, data))
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            provider = "yfinance",
+                            operation = "stock_metadata",
+                            error = %err,
+                            "market_data_provider_request_failed"
+                        );
+                        Ok((
+                            sym_owned.clone(),
+                            PriceData {
+                                symbol: sym_owned,
+                                name: Some(String::new()),
+                                name_th: Some(String::new()),
+                                price: 0.0,
+                                currency: String::new(),
+                            },
+                        ))
+                    }
+                }
+            })
+            .await;
+
+        res.unwrap_or_else(|_| {
+            (
+                symbol.to_string(),
+                PriceData {
+                    symbol: symbol.to_string(),
+                    name: Some(String::new()),
+                    name_th: Some(String::new()),
+                    price: 0.0,
+                    currency: String::new(),
+                },
+            )
+        })
     }
 
     async fn fetch_binance_tickers(&self) -> Vec<Value> {
@@ -563,9 +754,6 @@ impl PriceService {
         static CRYPTO_RE: OnceLock<Regex> = OnceLock::new();
         let re = CRYPTO_RE.get_or_init(|| Regex::new(r"(?i)\.CRYPTO$").expect("valid regex"));
         let base = re.replace(symbol.trim(), "").trim().to_uppercase();
-        if let Some(common) = common_crypto_name(&base) {
-            return (symbol.to_string(), common.to_string());
-        }
 
         let cache_key = format!("crypto_name_{symbol}");
         if let Some(cached) = self.cache.get::<String>(&cache_key) {
@@ -669,13 +857,31 @@ impl PriceService {
     }
 
     pub async fn fetch_crypto_prices(&self, symbols: &[String]) -> HashMap<String, PriceData> {
+        self.fetch_crypto_prices_split(symbols, &[]).await
+    }
+
+    pub async fn fetch_crypto_prices_split(
+        &self,
+        live_symbols: &[String],
+        meta_symbols: &[String],
+    ) -> HashMap<String, PriceData> {
+        let all_symbols: Vec<String> = live_symbols
+            .iter()
+            .chain(meta_symbols.iter())
+            .cloned()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+
         let names_fut = async {
-            let mut handles = Vec::with_capacity(symbols.len());
-            for sym in symbols {
+            let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_YAHOO));
+            let mut handles = Vec::with_capacity(all_symbols.len());
+            for sym in all_symbols {
                 let svc = self.clone();
-                let sym_owned = sym.clone();
+                let sem_clone = Arc::clone(&sem);
                 handles.push(tokio::spawn(async move {
-                    svc.fetch_yahoo_crypto_name(&sym_owned).await
+                    let _permit = sem_clone.acquire_owned().await.ok();
+                    svc.fetch_yahoo_crypto_name(&sym).await
                 }));
             }
             let mut map = HashMap::new();
@@ -687,10 +893,18 @@ impl PriceService {
             map
         };
 
-        let (tickers, name_map) = tokio::join!(self.fetch_binance_tickers(), names_fut);
+        let tickers_fut = async {
+            if live_symbols.is_empty() {
+                Vec::new()
+            } else {
+                self.fetch_binance_tickers().await
+            }
+        };
+
+        let (tickers, name_map) = tokio::join!(tickers_fut, names_fut);
 
         let mut price_map = HashMap::new();
-        for symbol in symbols {
+        for symbol in live_symbols {
             let (price, currency) = self.resolve_crypto_price(symbol, &tickers);
             let dynamic_name = name_map.get(symbol).cloned().unwrap_or_default();
             price_map.insert(
@@ -703,6 +917,24 @@ impl PriceService {
                     currency,
                 },
             );
+        }
+        for symbol in meta_symbols {
+            if price_map.contains_key(symbol) {
+                continue;
+            }
+            let dynamic_name = name_map.get(symbol).cloned().unwrap_or_default();
+            if !dynamic_name.is_empty() {
+                price_map.insert(
+                    symbol.clone(),
+                    PriceData {
+                        symbol: symbol.clone(),
+                        name: Some(dynamic_name),
+                        name_th: Some(String::new()),
+                        price: 0.0,
+                        currency: "USD".to_string(),
+                    },
+                );
+            }
         }
         price_map
     }

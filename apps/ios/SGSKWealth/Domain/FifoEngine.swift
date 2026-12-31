@@ -570,7 +570,7 @@ public enum FifoEngine {
             return PortfolioPosition(
                 symbol: s.symbol,
                 displaySymbol: SgskFormatters.displaySymbol(s.symbol),
-                name: pd?.name ?? s.symbol,
+                name: (pd?.name.flatMap { $0.isEmpty ? nil : $0 }) ?? SgskFormatters.displaySymbol(s.symbol),
                 nameTh: pd?.nameTh,
                 assetType: s.assetType,
                 assetTypeLabel: SgskFormatters.assetTypeLabel(s.assetType, lang: lang),
@@ -626,7 +626,7 @@ public enum FifoEngine {
             return ClosedPortfolioPosition(
                 symbol: c.symbol,
                 displaySymbol: SgskFormatters.displaySymbol(c.symbol),
-                name: pd?.name ?? c.symbol,
+                name: (pd?.name.flatMap { $0.isEmpty ? nil : $0 }) ?? SgskFormatters.displaySymbol(c.symbol),
                 nameTh: pd?.nameTh,
                 assetType: c.assetType,
                 assetTypeLabel: SgskFormatters.assetTypeLabel(c.assetType, lang: lang),

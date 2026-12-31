@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { displaySymbol, getAssetColor, getSymbolName, normalizeAssetType } from '@sgsk-wealth/domain';
+import { displaySymbol, getAssetColor, normalizeAssetType, resolveDisplaySymbolName } from '@sgsk-wealth/domain';
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
 useSeoMeta({
@@ -41,8 +41,8 @@ const filteredRecords = computed(() =>
   }),
 );
 
-function symName(sym: { symbol: string; name: string; nameTh?: string | null; assetType: string }) {
-  return getSymbolName(sym.symbol, sym.name, settings.value.language, sym.nameTh || '', sym.assetType) || sym.name;
+function symName(sym: { symbol: string; displaySymbol?: string; name: string; nameTh?: string | null; assetType: string }) {
+  return resolveDisplaySymbolName({ ...sym, nameTh: sym.nameTh || '' }, settings.value.language);
 }
 
 const filteredSymbolSummaries = computed(() => {

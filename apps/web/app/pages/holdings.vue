@@ -8,8 +8,8 @@ import {
   getPriceFormat,
   getQuantityFormat,
   getSymbolColor,
-  getSymbolName,
   getUnitLabel,
+  resolveDisplaySymbolName,
 } from '@sgsk-wealth/domain';
 
 const siteUrl = String(useRuntimeConfig().public.siteUrl || 'https://sgsk-wealth.vercel.app').replace(/\/+$/, '');
@@ -67,8 +67,8 @@ watch(
 
 const tabHoldings = computed(() => filterHoldingsByTab(holdings.value, activeTab.value));
 
-function posName(pos: { symbol: string; name: string; nameTh?: string; assetType: string }) {
-  return getSymbolName(pos.symbol, pos.name, settings.value.language, pos.nameTh, pos.assetType) || pos.name;
+function posName(pos: { symbol: string; displaySymbol?: string; name: string; nameTh?: string; assetType: string }) {
+  return resolveDisplaySymbolName(pos, settings.value.language);
 }
 
 const searchAutocompleteItems = computed(() => {

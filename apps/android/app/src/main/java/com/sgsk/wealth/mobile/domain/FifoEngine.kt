@@ -473,7 +473,7 @@ object FifoEngine {
             PortfolioPosition(
                 symbol = s.symbol,
                 displaySymbol = Formatters.displaySymbol(s.symbol),
-                name = pd?.name?.ifBlank { null } ?: s.symbol,
+                name = pd?.name?.ifBlank { null } ?: Formatters.displaySymbol(s.symbol),
                 nameTh = pd?.nameTh,
                 assetType = s.assetType,
                 assetTypeLabel = Formatters.assetTypeLabel(s.assetType, isThai),
@@ -507,7 +507,7 @@ object FifoEngine {
             ClosedPortfolioPosition(
                 symbol = c.symbol,
                 displaySymbol = Formatters.displaySymbol(c.symbol),
-                name = pd?.name?.ifBlank { null } ?: c.symbol,
+                name = pd?.name?.ifBlank { null } ?: Formatters.displaySymbol(c.symbol),
                 nameTh = pd?.nameTh,
                 assetType = c.assetType,
                 assetTypeLabel = Formatters.assetTypeLabel(c.assetType, isThai),

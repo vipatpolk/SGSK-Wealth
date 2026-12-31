@@ -643,3 +643,123 @@ async fn test_tools_simulate_skips_provident_fund_positions() {
     assert_relative_eq!(pvd_res.initial.total_shares, 0.0, epsilon = 1e-6);
     assert_relative_eq!(pvd_res.initial.average_cost, 0.0, epsilon = 1e-6);
 }
+
+#[tokio::test]
+async fn test_closed_only_crypto_and_fund_symbols_fetch_names_for_performance() {
+    struct CandidateCheckingPricePort;
+
+    impl MarketPricePort for CandidateCheckingPricePort {
+        fn fetch_quotes<'a>(
+            &'a self,
+            summaries: &'a [HashMap<String, String>],
+        ) -> PortFuture<'a, HashMap<String, PriceData>> {
+            Box::pin(async move {
+                let mut out = HashMap::new();
+                for item in summaries {
+                    match item.get("symbol").map(String::as_str) {
+                        Some("BTC.CRYPTO") => {
+                            out.insert(
+                                "BTC.CRYPTO".to_string(),
+                                PriceData {
+                                    symbol: "BTC.CRYPTO".to_string(),
+                                    name: Some("Bitcoin USD".to_string()),
+                                    name_th: Some(String::new()),
+                                    price: 95000.0,
+                                    currency: "USD".to_string(),
+                                },
+                            );
+                        }
+                        Some("SCBSFF.FUND") => {
+                            out.insert(
+                                "SCBSFF.FUND".to_string(),
+                                PriceData {
+                                    symbol: "SCBSFF.FUND".to_string(),
+                                    name: Some("SCB Short Term Fixed Income Fund".to_string()),
+                                    name_th: Some("กองทุนเปิดไทยพาณิชย์ตราสารหนี้ระยะสั้น".to_string()),
+                                    price: 10.5,
+                                    currency: "THB".to_string(),
+                                },
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+                out
+            })
+        }
+
+        fn fetch_fx_rate<'a>(
+            &'a self,
+            _from_currency: &'a str,
+            _to_currency: &'a str,
+        ) -> PortFuture<'a, f64> {
+            Box::pin(async move { 35.0 })
+        }
+
+        fn fetch_stock_dividends<'a>(
+            &'a self,
+            _symbols: &'a [String],
+        ) -> PortFuture<'a, HashMap<String, StockDividendResult>> {
+            Box::pin(async move { HashMap::new() })
+        }
+    }
+
+    let cache = Arc::new(TTLCache::new(60.0, 1000));
+    let singleflight = Arc::new(AsyncSingleflight::new());
+
+    let mut tabs = HashMap::new();
+    tabs.insert(
+        "crypto".to_string(),
+        Ok(
+            "Symbol,Date,Quantity,Price,Currency\nBTC.CRYPTO,2025-01-01,1,80000,USD\nBTC.CRYPTO,2025-02-01,-1,90000,USD\n"
+                .to_string(),
+        ),
+    );
+    tabs.insert(
+        "mutual-fund".to_string(),
+        Ok(
+            "Symbol,Date,Quantity,Price,Currency\nSCBSFF.FUND,2025-01-01,100,10,THB\nSCBSFF.FUND,2025-02-01,-100,11,THB\n"
+                .to_string(),
+        ),
+    );
+
+    let sheet_port: Arc<dyn TransactionSheetPort> = Arc::new(MockSheetPort {
+        tabs,
+        all_error: None,
+    });
+    let price_port: Arc<dyn MarketPricePort> = Arc::new(CandidateCheckingPricePort);
+    let nav_port: Arc<dyn FundNavPort> = Arc::new(MockNavPort::default());
+
+    let share_lot_svc =
+        ShareLotService::with_port(sheet_port, Arc::clone(&cache), Arc::clone(&singleflight));
+    let valuation_svc = ValuationService::with_ports(
+        share_lot_svc,
+        price_port,
+        nav_port,
+        Arc::clone(&cache),
+        Arc::clone(&singleflight),
+    );
+    let perf_svc = PerformanceService::new(valuation_svc, cache, singleflight);
+
+    let perf = perf_svc
+        .get_performance_analytics("ALL", None, None, "THB")
+        .await;
+    assert_eq!(perf.error, None);
+
+    let btc = perf
+        .symbol_performance
+        .iter()
+        .find(|s| s.symbol == "BTC.CRYPTO")
+        .expect("BTC.CRYPTO in symbol_performance");
+    assert_eq!(btc.name, "Bitcoin USD");
+    assert_eq!(btc.display_symbol, "BTC");
+
+    let fund = perf
+        .symbol_performance
+        .iter()
+        .find(|s| s.symbol == "SCBSFF.FUND")
+        .expect("SCBSFF.FUND in symbol_performance");
+    assert_eq!(fund.name, "SCB Short Term Fixed Income Fund");
+    assert_eq!(fund.name_th, "กองทุนเปิดไทยพาณิชย์ตราสารหนี้ระยะสั้น");
+    assert_eq!(fund.display_symbol, "SCBSFF");
+}

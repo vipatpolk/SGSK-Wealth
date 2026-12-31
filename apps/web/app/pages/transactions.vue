@@ -4,8 +4,8 @@ import {
   generateExportFilename,
   generateTransactionsCsv,
   getSymbolColor,
-  getSymbolName,
   getUnitLabel,
+  resolveDisplaySymbolName,
   resolveSymbolName,
 } from '@sgsk-wealth/domain';
 
@@ -56,8 +56,11 @@ function symbolFullName(symbol: string, assetType?: string): string {
   const pos =
     holdings.value.openPositions.find((p) => p.symbol === symbol) ??
     holdings.value.closedPositions.find((p) => p.symbol === symbol);
+  if (pos) {
+    const resolved = resolveDisplaySymbolName(pos, settings.value.language);
+    if (resolved !== (pos.displaySymbol || displaySymbol(symbol))) return resolved;
+  }
   return (
-    getSymbolName(symbol, pos?.name || '', settings.value.language, pos?.nameTh || '', assetType || pos?.assetType) ||
     resolveSymbolName(symbol, pricesMap.value, settings.value.language, assetType) ||
     displaySymbol(symbol)
   );

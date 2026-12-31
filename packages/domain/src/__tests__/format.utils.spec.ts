@@ -7,6 +7,7 @@ import {
   getSymbolColor,
   isThaiMarketAsset,
   getSymbolName,
+  resolveDisplaySymbolName,
   resolveSymbolName,
   convertCurrency,
   getAssetType,
@@ -149,6 +150,11 @@ describe('FormatUtils', () => {
       expect(getSymbolName('AAPL')).toBe('');
       expect(getSymbolName('AAPL', '')).toBe('');
       expect(getSymbolName('AAPL', '   ')).toBe('');
+    });
+
+    it('should strip internal suffixes when rawName equals raw symbol', () => {
+      expect(getSymbolName('BTC.CRYPTO', 'BTC.CRYPTO')).toBe('BTC');
+      expect(getSymbolName('SCBSFF.FUND', 'SCBSFF.FUND')).toBe('SCBSFF');
     });
 
     it('should preserve formatted raw name provided from API', () => {
@@ -463,6 +469,29 @@ describe('FormatUtils', () => {
       expect(convertToSecondaryCurrency(100, 'USD', Number.POSITIVE_INFINITY)).toBeNull();
       expect(convertToSecondaryCurrency(Number.NaN, 'THB', 35)).toBeNull();
       expect(convertToSecondaryCurrency(Number.POSITIVE_INFINITY, 'THB', 35)).toBeNull();
+    });
+  });
+
+  describe('resolveDisplaySymbolName', () => {
+    it('resolves localized Thai name, English name, and strips suffixes on empty/raw fallback', () => {
+      expect(
+        resolveDisplaySymbolName(
+          { symbol: 'PTT.BK', name: 'PTT PCL', nameTh: 'ปตท.', assetType: 'thai-stock' },
+          'th'
+        )
+      ).toBe('ปตท.');
+      expect(
+        resolveDisplaySymbolName(
+          { symbol: 'BTC.CRYPTO', name: 'Bitcoin USD', assetType: 'crypto' },
+          'en'
+        )
+      ).toBe('Bitcoin');
+      expect(
+        resolveDisplaySymbolName({ symbol: 'SCBSFF.FUND', name: 'SCBSFF.FUND', assetType: 'mutual-fund' }, 'en')
+      ).toBe('SCBSFF');
+      expect(
+        resolveDisplaySymbolName({ symbol: 'ETH.CRYPTO', name: '', assetType: 'crypto' }, 'en')
+      ).toBe('ETH');
     });
   });
 });

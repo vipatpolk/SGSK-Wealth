@@ -9,7 +9,7 @@ use serde_json::json;
 use sgsk_backend::config::settings::Settings;
 use sgsk_backend::features::market_data::services::nav_service::NavService;
 use sgsk_backend::features::market_data::services::price_service::{
-    common_crypto_name, parse_set_listed_companies_html, PriceService,
+    parse_set_listed_companies_html, PriceService,
 };
 use sgsk_backend::utils::cache::{AsyncSingleflight, TTLCache};
 use sgsk_backend::utils::http_client::HttpResources;
@@ -156,6 +156,14 @@ async fn test_price_service_crypto_set_html_fx_stocks_and_dividends() {
                 }),
             ),
             (
+                "BTC-USD".to_string(),
+                Ok(YahooQuote {
+                    price: 60000.0,
+                    name: "Bitcoin USD".to_string(),
+                    currency: "USD".to_string(),
+                }),
+            ),
+            (
                 "CUSTOMCOIN-USD".to_string(),
                 Ok(YahooQuote {
                     price: 12.0,
@@ -207,9 +215,6 @@ async fn test_price_service_crypto_set_html_fx_stocks_and_dividends() {
     assert_relative_eq!(btc_price, 2150000.0, epsilon = 1e-6);
     assert_eq!(btc_curr, "THB");
 
-    assert_eq!(common_crypto_name("BTC"), Some("Bitcoin"));
-    assert_eq!(common_crypto_name("UNKNOWN"), None);
-
     // Stock + Thai stock SET nameTh enrichment
     let stocks = svc
         .fetch_stock_prices(
@@ -225,12 +230,12 @@ async fn test_price_service_crypto_set_html_fx_stocks_and_dividends() {
         Some("บริษัท ปตท. จำกัด (มหาชน)")
     );
 
-    // Crypto batch fetch: BTC price+name from Binance/common dict, CUSTOMCOIN name fallback via Yahoo Finance {BASE}-USD
+    // Crypto batch fetch: price from Binance, name resolved dynamically via Yahoo Finance {BASE}-USD
     let crypto = svc
         .fetch_crypto_prices(&["BTC".to_string(), "CUSTOMCOIN".to_string()])
         .await;
     assert_relative_eq!(crypto["BTC"].price, 2150000.0, epsilon = 1e-6);
-    assert_eq!(crypto["BTC"].name.as_deref(), Some("Bitcoin"));
+    assert_eq!(crypto["BTC"].name.as_deref(), Some("Bitcoin USD"));
     assert_eq!(crypto["CUSTOMCOIN"].name.as_deref(), Some("Custom Coin"));
     assert_relative_eq!(crypto["CUSTOMCOIN"].price, 0.0, epsilon = 1e-6);
 
@@ -640,4 +645,56 @@ async fn test_nav_service_negative_caches_empty_fund_dividend_history() {
     // Second call must hit the negative cache and issue 0 upstream SEC requests.
     let second = nav.fetch_fund_dividend_history("NO-DIV-FUND.FUND").await;
     assert!(second.is_empty());
+}
+
+#[tokio::test]
+async fn test_nav_service_fetch_fund_metadata_only_skips_nav_endpoint() {
+    let mock_server = MockServer::start().await;
+
+    Mock::given(method("GET"))
+        .and(path("/v2/fund/general-info/profiles"))
+        .and(query_param("fund_class_name", "CLOSED-FUND"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "items": [{
+                "proj_id": "M0999_2560",
+                "proj_abbr_name": "CLOSED-FUND",
+                "fund_class_name": "CLOSED-FUND",
+                "proj_name_en": "Closed Test Equity Fund",
+                "proj_name_th": "กองทุนเปิด ทดสอบปิดกอง"
+            }]
+        })))
+        .expect(1)
+        .mount(&mock_server)
+        .await;
+
+    Mock::given(method("GET"))
+        .and(path("/v2/fund/daily-info/nav"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"items": []})))
+        .expect(0)
+        .mount(&mock_server)
+        .await;
+
+    let settings = Arc::new(Settings {
+        sec_mf_base_url: format!("{}/v2/fund", mock_server.uri()),
+        sec_pvd_base_url: format!("{}/v1/pvd", mock_server.uri()),
+        sec_subscription_key: "test_sec_key".to_string(),
+        ..Settings::default()
+    });
+    let http = Arc::new(HttpResources::new(&settings));
+    let nav = NavService::new(
+        settings,
+        http,
+        Arc::new(TTLCache::new(60.0, 100)),
+        Arc::new(AsyncSingleflight::new()),
+    );
+
+    let meta = nav
+        .fetch_fund_metadata_only(&["CLOSED-FUND.FUND".to_string()])
+        .await;
+    let entry = meta
+        .get("CLOSED-FUND.FUND")
+        .expect("CLOSED-FUND.FUND metadata present");
+    assert_eq!(entry.name.as_deref(), Some("Closed Test Equity Fund"));
+    assert_eq!(entry.name_th.as_deref(), Some("กองทุนเปิด ทดสอบปิดกอง"));
+    assert_relative_eq!(entry.price, 0.0, epsilon = 1e-6);
 }

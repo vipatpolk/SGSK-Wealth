@@ -13,6 +13,7 @@ use crate::features::portfolio::models::allocation::{
 };
 use crate::features::portfolio::models::performance::PortfolioPerformanceResponse;
 use crate::features::portfolio::models::portfolio::PortfolioHoldingsResponse;
+use crate::features::portfolio::services::allocation_service::default_targets_map;
 use crate::state::AppState;
 use crate::utils::auth::ApiKeyAuth;
 use crate::utils::supabase_auth::RequirePortfolioAuthorizedUser;
@@ -97,22 +98,37 @@ async fn get_portfolio_bootstrap(
     };
     let targets = req.as_ref().map(|r| &r.target_allocation);
 
-    // Warm valuation_base once in-process before fanning out allocation and performance.
+    // Warm valuation_base once in-process before computing allocation and performance.
     let holdings = state
         .portfolio
         .valuation_service
         .get_portfolio_holdings(&q.tab_id, &q.currency)
         .await;
-    let (allocation, performance) = tokio::join!(
-        state
-            .portfolio
-            .allocation_service
-            .calculate_allocation(targets, &q.currency),
-        state
-            .portfolio
-            .performance_service
-            .get_performance_analytics("ALL", None, None, &q.currency),
-    );
+    let (allocation, performance) = if q.tab_id == "all" && holdings.error.is_none() {
+        let default_map = default_targets_map();
+        let target_map = targets.unwrap_or(&default_map);
+        (
+            state
+                .portfolio
+                .allocation_service
+                .process_allocation(&holdings, target_map),
+            state
+                .portfolio
+                .performance_service
+                .calculate_performance(&holdings, "ALL", "", ""),
+        )
+    } else {
+        tokio::join!(
+            state
+                .portfolio
+                .allocation_service
+                .calculate_allocation(targets, &q.currency),
+            state
+                .portfolio
+                .performance_service
+                .get_performance_analytics("ALL", None, None, &q.currency),
+        )
+    };
 
     let err = holdings.error.clone();
     let res = PortfolioBootstrapResponse {

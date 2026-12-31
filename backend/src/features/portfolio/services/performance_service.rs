@@ -298,6 +298,9 @@ impl PerformanceService {
 
             if let Some(existing) = symbol_map.get_mut(sym) {
                 existing.status = "BOTH".to_string();
+                if existing.name.is_empty() && !closed.name.is_empty() {
+                    existing.name = closed.name.clone();
+                }
                 if existing.name_th.is_empty() && !closed.name_th.is_empty() {
                     existing.name_th = closed.name_th.clone();
                 }

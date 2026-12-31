@@ -6,7 +6,7 @@ import {
   getAssetColor,
   getAssetTypeLabel,
   getSymbolColor,
-  getSymbolName,
+  resolveDisplaySymbolName,
 } from '@sgsk-wealth/domain';
 
 const props = defineProps<{
@@ -53,7 +53,7 @@ const drillDownHoldings = computed(() => {
       return {
         symbol: p.symbol,
         displaySymbol: p.displaySymbol || displaySymbol(p.symbol),
-        name: getSymbolName(p.symbol, p.name || '', language.value, p.nameTh || '', p.assetType) || p.name || p.symbol,
+        name: resolveDisplaySymbolName(p, language.value),
         assetType: p.assetType,
         shares: p.totalShares,
         value,
