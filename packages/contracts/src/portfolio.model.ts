@@ -41,6 +41,10 @@ export interface PortfolioPosition {
   employerMatching?: number;
   employerEarnings?: number;
   pvdFundName?: string;
+  pvdAmcId?: string;
+  pvdAmcName?: string;
+  pvdAmcNameTh?: string;
+  pvdAmcAbbr?: string;
   policyName?: string;
   aimcType?: string;
   aimcDescription?: string;

@@ -36,19 +36,20 @@ import com.sgsk.wealth.mobile.ui.theme.LocalSgskColors
 fun FundFactsheetSheet(
     symbol: String,
     assetType: String,
-    onLoadFactsheet: suspend (String, String) -> Result<FundFactsheetResponse>,
+    fundName: String? = null,
+    onLoadFactsheet: suspend (String, String, String?) -> Result<FundFactsheetResponse>,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalSgskColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var isLoading by remember(symbol) { mutableStateOf(true) }
-    var factsheet by remember(symbol) { mutableStateOf<FundFactsheetResponse?>(null) }
-    var errorMsg by remember(symbol) { mutableStateOf<String?>(null) }
+    var isLoading by remember(symbol, fundName) { mutableStateOf(true) }
+    var factsheet by remember(symbol, fundName) { mutableStateOf<FundFactsheetResponse?>(null) }
+    var errorMsg by remember(symbol, fundName) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(symbol, assetType) {
+    LaunchedEffect(symbol, assetType, fundName) {
         isLoading = true
         errorMsg = null
-        val res = onLoadFactsheet(symbol, assetType)
+        val res = onLoadFactsheet(symbol, assetType, fundName)
         factsheet = res.getOrNull()
         errorMsg = res.exceptionOrNull()?.message
         isLoading = false

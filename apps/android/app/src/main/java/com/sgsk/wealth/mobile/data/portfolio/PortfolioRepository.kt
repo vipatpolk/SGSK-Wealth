@@ -186,12 +186,14 @@ class PortfolioRepository(
     suspend fun fetchFactsheet(
         symbol: String,
         assetType: String,
+        fundName: String? = null,
         authState: AuthUiState,
     ): Result<FundFactsheetResponse> {
         return runCatching {
             apiClient.getFundFactsheet(
                 symbol = symbol,
                 assetType = assetType,
+                fundName = fundName,
                 bearerToken = authState.accessToken,
                 userId = authState.userId,
             )

@@ -614,7 +614,7 @@
     <string name="pvd_policyAllocation">Policy Allocation Breakdown</string>
     <string name="pvd_riskDistribution">Risk Profile Distribution</string>
     <string name="pvd_policyDirectory">Policy Directory &amp; Contributions</string>
-    <string name="pvd_searchPlaceholder">Search policy ID, AIMC type, or objective...</string>
+    <string name="pvd_searchPlaceholder">Search policy ID, AMC, AIMC type, or objective...</string>
     <string name="pvd_sortByValue">Value</string>
     <string name="pvd_sortByReturn">Return %%</string>
     <string name="pvd_sortByPrincipal">Principal</string>
@@ -696,6 +696,14 @@
     <string name="pvd_rs_7">Very High Risk</string>
     <string name="pvd_rs_8">Ultra High Risk</string>
     <string name="pvd_rs_unknown">Unrated</string>
+    <string name="pvd_amcSingular">AMC</string>
+    <string name="pvd_amcsPlural">AMCs</string>
+    <string name="pvd_activePoliciesWithAmcs">%1$s Active %2$s across %3$s %4$s · Display Currency: %5$s</string>
+    <string name="pvd_amcShare">%1$s%% of PVD</string>
+    <string name="pvd_amcSubtotal">AMC Subtotal</string>
+    <string name="pvd_unassignedAmc">Other / Unassigned AMC</string>
+    <string name="pvd_collapseGroup">Collapse</string>
+    <string name="pvd_expandGroup">Expand</string>
     <string name="tools_label">Active Tool:</string>
     <string name="tools_avgCost_title">Average Cost Calculator</string>
     <string name="tools_avgCost_short">Avg Cost</string>

@@ -31,6 +31,8 @@ pub struct Transaction {
     pub employer_earnings: Option<f64>,
     #[serde(default)]
     pub pvd_fund_name: Option<String>,
+    #[serde(default)]
+    pub pvd_amc_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -89,6 +91,8 @@ pub struct SymbolSummary {
     pub employer_earnings: Option<f64>,
     #[serde(default)]
     pub pvd_fund_name: Option<String>,
+    #[serde(default)]
+    pub pvd_amc_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

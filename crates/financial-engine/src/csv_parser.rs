@@ -141,6 +141,7 @@ pub fn parse_transaction_csv(csv_text: &str, default_asset_type: &str) -> Vec<Tr
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         });
     }
 

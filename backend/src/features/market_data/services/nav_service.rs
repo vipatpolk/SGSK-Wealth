@@ -581,34 +581,84 @@ impl NavService {
     }
 
     pub async fn fetch_pvd_proj_id(&self, fund_name: &str) -> Option<String> {
+        self.fetch_pvd_proj_id_with_amc(fund_name, None).await
+    }
+
+    pub async fn fetch_pvd_proj_id_with_amc(
+        &self,
+        fund_name: &str,
+        amc_hint: Option<&str>,
+    ) -> Option<String> {
         let clean_name = fund_name.trim().to_string();
         if clean_name.is_empty() {
             return None;
         }
-        let cache_key = format!("sec_pvd_proj_id_{clean_name}");
+        let clean_amc = amc_hint
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let cache_key = match clean_amc.as_deref() {
+            Some(amc) => format!("sec_pvd_proj_id_{clean_name}::{amc}"),
+            None => format!("sec_pvd_proj_id_{clean_name}"),
+        };
         if let Some(cached) = self.cache.get::<String>(&cache_key) {
             return Some(cached);
         }
 
         let this = self.clone();
-        let sf_key = format!("fetch_pvd_proj_id_{clean_name}");
+        let sf_key = format!("fetch_{cache_key}");
         let res: Result<Option<String>, String> = self
             .singleflight
             .execute(&sf_key, move || async move {
                 if let Some(c) = this.cache.get::<String>(&cache_key) {
                     return Ok(Some(c));
                 }
+
+                let mut hint_amc_ids: HashSet<String> = HashSet::new();
+                if let Some(hint) = clean_amc.as_deref() {
+                    let hint_lower = hint.to_lowercase();
+                    for row in this.fetch_pvd_amcs().await {
+                        let Some(uid) = clean_str(row.get("unique_id")) else {
+                            continue;
+                        };
+                        let matches_hint = uid.eq_ignore_ascii_case(hint)
+                            || clean_str(row.get("abbr_name"))
+                                .is_some_and(|s| s.eq_ignore_ascii_case(hint))
+                            || clean_str(row.get("name_en"))
+                                .is_some_and(|s| s.to_lowercase().contains(&hint_lower))
+                            || clean_str(row.get("name_th"))
+                                .is_some_and(|s| s.to_lowercase().contains(&hint_lower));
+                        if matches_hint {
+                            hint_amc_ids.insert(uid);
+                        }
+                    }
+                }
+
                 let url = format!("{}/factsheet/fund", this.sec_pvd_base());
                 let body = serde_json::json!({ "FundName": clean_name });
-                let Ok((status, text)) = this.sec_post_json(&url, &body).await else {
-                    return Ok(None);
-                };
-                if status == 204 || !(200..300).contains(&status) {
-                    return Ok(None);
+                let mut raw_list: Vec<Value> = Vec::new();
+                if let Ok((status, text)) = this.sec_post_json(&url, &body).await {
+                    if status != 204 && (200..300).contains(&status) {
+                        if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&text) {
+                            raw_list = arr;
+                        }
+                    }
                 }
-                let Ok(Value::Array(raw_list)) = serde_json::from_str::<Value>(&text) else {
-                    return Ok(None);
-                };
+
+                if raw_list.is_empty() && !hint_amc_ids.is_empty() {
+                    for uid in &hint_amc_ids {
+                        let amc_fund_url =
+                            format!("{}/factsheet/{}/fund", this.sec_pvd_base(), uid);
+                        if let Ok((status, text)) = this.sec_get(&amc_fund_url).await {
+                            if status != 204 && (200..300).contains(&status) {
+                                if let Ok(Value::Array(arr)) = serde_json::from_str::<Value>(&text)
+                                {
+                                    raw_list.extend(arr);
+                                }
+                            }
+                        }
+                    }
+                }
 
                 let candidates: Vec<&Map<String, Value>> = raw_list
                     .iter()
@@ -628,10 +678,18 @@ impl NavService {
                 let matches_name = |r: &&Map<String, Value>| -> bool {
                     clean_str(r.get("proj_name_th")).as_deref() == Some(clean_name.as_str())
                 };
+                let matches_amc = |r: &&Map<String, Value>| -> bool {
+                    if hint_amc_ids.is_empty() {
+                        return false;
+                    }
+                    clean_str(r.get("unique_id")).is_some_and(|uid| hint_amc_ids.contains(&uid))
+                };
 
                 let matched = candidates
                     .iter()
-                    .find(|r| is_active(r) && matches_name(r))
+                    .find(|r| is_active(r) && matches_amc(r) && matches_name(r))
+                    .or_else(|| candidates.iter().find(|r| is_active(r) && matches_amc(r)))
+                    .or_else(|| candidates.iter().find(|r| is_active(r) && matches_name(r)))
                     .or_else(|| candidates.iter().find(|r| is_active(r)))
                     .or_else(|| candidates.iter().find(|r| matches_name(r)))
                     .unwrap_or(&candidates[0]);
@@ -708,6 +766,20 @@ impl NavService {
             .trim()
             .to_string();
 
+        let (amc_name_en, amc_name_th, amc_abbr) = if !resolved_amc_id.is_empty() {
+            let pvd_amcs = self.fetch_pvd_amcs().await;
+            let matched_amc = pvd_amcs
+                .iter()
+                .find(|row| clean_str(row.get("unique_id")).as_deref() == Some(&resolved_amc_id));
+            (
+                matched_amc.and_then(|row| clean_str(row.get("name_en"))),
+                matched_amc.and_then(|row| clean_str(row.get("name_th"))),
+                matched_amc.and_then(|row| clean_str(row.get("abbr_name"))),
+            )
+        } else {
+            (None, None, None)
+        };
+
         let enrich_map =
             |map: HashMap<String, Map<String, Value>>| -> HashMap<String, Map<String, Value>> {
                 if !resolved_amc_id.is_empty() {
@@ -719,7 +791,12 @@ impl NavService {
                         );
                     }
                 }
-                if resolved_fund_name.is_empty() && resolved_amc_id.is_empty() {
+                if resolved_fund_name.is_empty()
+                    && resolved_amc_id.is_empty()
+                    && amc_name_en.is_none()
+                    && amc_name_th.is_none()
+                    && amc_abbr.is_none()
+                {
                     return map;
                 }
                 map.into_iter()
@@ -733,6 +810,21 @@ impl NavService {
                         }
                         if !resolved_amc_id.is_empty() && clean_str(v.get("amcId")).is_none() {
                             v.insert("amcId".to_string(), Value::String(resolved_amc_id.clone()));
+                        }
+                        if let Some(ref en) = amc_name_en {
+                            if clean_str(v.get("amcName")).is_none() {
+                                v.insert("amcName".to_string(), Value::String(en.clone()));
+                            }
+                        }
+                        if let Some(ref th) = amc_name_th {
+                            if clean_str(v.get("amcNameTh")).is_none() {
+                                v.insert("amcNameTh".to_string(), Value::String(th.clone()));
+                            }
+                        }
+                        if let Some(ref abbr) = amc_abbr {
+                            if clean_str(v.get("amcAbbr")).is_none() {
+                                v.insert("amcAbbr".to_string(), Value::String(abbr.clone()));
+                            }
                         }
                         (k, v)
                     })
@@ -1939,14 +2031,17 @@ impl NavService {
         let effective_fund_name = fund_name
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or("ไทยพาณิชย์ มาสเตอร์ฟันด์")
-            .to_string();
+            .map(str::to_string);
         let default_meta = default_pvd_metadata(&sym_upper);
         let default_name = default_pvd_name(&sym_upper).unwrap_or(sym_upper.as_str());
 
-        let proj_id = self.fetch_pvd_proj_id(&effective_fund_name).await;
+        let proj_id = if let Some(ref fn_name) = effective_fund_name {
+            self.fetch_pvd_proj_id(fn_name).await
+        } else {
+            None
+        };
         let policy_map = if let Some(pid) = proj_id.as_deref() {
-            self.fetch_pvd_policies(Some(pid), Some(&effective_fund_name))
+            self.fetch_pvd_policies(Some(pid), effective_fund_name.as_deref())
                 .await
         } else {
             HashMap::new()
@@ -2078,7 +2173,35 @@ impl NavService {
         let foreign_code = policy_info.and_then(|p| clean_str(p.get("foreignRiskLevel")));
         let master_fund_name = policy_info
             .and_then(|p| clean_str(p.get("fundName")))
-            .unwrap_or(effective_fund_name);
+            .or(effective_fund_name);
+        let mut resolved_amc_en = policy_info.and_then(|p| clean_str(p.get("amcName")));
+        let mut resolved_amc_th = policy_info.and_then(|p| clean_str(p.get("amcNameTh")));
+        if resolved_amc_en.is_none() && resolved_amc_th.is_none() {
+            if let Some(pid) = proj_id.as_deref() {
+                if let Some(aid) = self
+                    .cache
+                    .get::<String>(&format!("sec_pvd_amc_id_proj_{pid}"))
+                    .filter(|s| !s.is_empty())
+                {
+                    let pvd_amcs = self.fetch_pvd_amcs().await;
+                    if let Some(row) = pvd_amcs
+                        .iter()
+                        .find(|r| clean_str(r.get("unique_id")).as_deref() == Some(aid.as_str()))
+                    {
+                        resolved_amc_en = clean_str(row.get("name_en"));
+                        resolved_amc_th = clean_str(row.get("name_th"));
+                    }
+                }
+            }
+        }
+        let resolved_amc_en = resolved_amc_en.or_else(|| master_fund_name.clone());
+        let resolved_amc_th = resolved_amc_th
+            .or_else(|| resolved_amc_en.clone())
+            .or_else(|| master_fund_name.clone());
+        let fund_class_name = master_fund_name.filter(|mf| {
+            resolved_amc_en.as_deref() != Some(mf.as_str())
+                && resolved_amc_th.as_deref() != Some(mf.as_str())
+        });
 
         FundFactsheetResponse {
             symbol: sym_upper.clone(),
@@ -2087,9 +2210,9 @@ impl NavService {
             proj_id,
             fund_name: Some(sub_policy_name.clone()),
             fund_name_th: Some(sub_policy_name),
-            amc_name: Some(master_fund_name.clone()),
-            amc_name_th: Some(master_fund_name),
-            fund_class_name: None,
+            amc_name: resolved_amc_en,
+            amc_name_th: resolved_amc_th,
+            fund_class_name,
             policy_desc: policy_info
                 .and_then(|p| clean_str(p.get("policyName")))
                 .or_else(|| default_meta.map(|m| m.policy_name.to_string())),

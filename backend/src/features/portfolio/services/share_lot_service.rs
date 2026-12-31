@@ -492,6 +492,7 @@ impl ShareLotService {
                 employer_matching: None,
                 employer_earnings: None,
                 pvd_fund_name: None,
+                pvd_amc_name: None,
             });
         }
 
@@ -555,6 +556,17 @@ impl ShareLotService {
         let val_idx = find_header_idx(&header, &["total value", "value", "amount"]);
         let curr_idx = find_header_idx(&header, &["currency", "curr"]);
         let fund_idx = find_header_idx(&header, &["fund", "fund name", "pvd fund"]);
+        let amc_idx = find_header_idx(
+            &header,
+            &[
+                "amc",
+                "amc name",
+                "asset management",
+                "asset management company",
+                "บลจ.",
+                "บลจ",
+            ],
+        );
 
         let has_units = emp_unit_idx != -1 && empr_unit_idx != -1;
         let has_values = val_idx != -1 || (emp_contrib_idx != -1 && empr_matching_idx != -1);
@@ -622,6 +634,14 @@ impl ShareLotService {
             } else {
                 None
             };
+            let pvd_amc_name = if amc_idx >= 0 {
+                row.get(amc_idx as usize)
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+            } else {
+                None
+            };
 
             let emp_cost_basis = if emp_units > 0.0 && emp_contrib > 0.0 {
                 emp_contrib / emp_units
@@ -652,6 +672,7 @@ impl ShareLotService {
                     employer_matching: None,
                     employer_earnings: None,
                     pvd_fund_name: pvd_fund_name.clone(),
+                    pvd_amc_name: pvd_amc_name.clone(),
                 });
             }
             if empr_units > 0.0 {
@@ -672,6 +693,7 @@ impl ShareLotService {
                     employer_matching: (empr_matching > 0.0).then_some(empr_matching),
                     employer_earnings: (empr_earnings != 0.0).then_some(empr_earnings),
                     pvd_fund_name,
+                    pvd_amc_name,
                 });
             }
         }
@@ -687,27 +709,43 @@ impl ShareLotService {
         Vec<ClosedSymbolSummary>,
         Vec<SymbolTransactionSummary>,
     ) {
+        let tx_group_key = |tx: &Transaction| -> String {
+            let is_pvd =
+                tx.asset_type == "provident-fund" || tx.symbol.to_uppercase().starts_with("PVD");
+            if is_pvd {
+                let scope = tx
+                    .pvd_fund_name
+                    .as_deref()
+                    .or(tx.pvd_amc_name.as_deref())
+                    .map(|s| s.trim().to_lowercase())
+                    .filter(|s| !s.is_empty());
+                if let Some(sc) = scope {
+                    return format!("{}::{}", tx.symbol, sc);
+                }
+            }
+            tx.symbol.clone()
+        };
+
         let mut symbol_order: Vec<String> = Vec::new();
         let mut symbol_map: HashMap<String, Vec<Transaction>> = HashMap::new();
         for tx in transactions {
-            if !symbol_map.contains_key(&tx.symbol) {
-                symbol_order.push(tx.symbol.clone());
+            let key = tx_group_key(tx);
+            if !symbol_map.contains_key(&key) {
+                symbol_order.push(key.clone());
             }
-            symbol_map
-                .entry(tx.symbol.clone())
-                .or_default()
-                .push(tx.clone());
+            symbol_map.entry(key).or_default().push(tx.clone());
         }
 
         let mut summaries = Vec::new();
         let mut closed_summaries = Vec::new();
         let mut transaction_summaries = Vec::new();
 
-        for symbol in symbol_order {
-            let mut txs = symbol_map.remove(&symbol).unwrap_or_default();
+        for group_key in symbol_order {
+            let mut txs = symbol_map.remove(&group_key).unwrap_or_default();
             if txs.is_empty() {
                 continue;
             }
+            let symbol = txs[0].symbol.clone();
             txs.sort_by(|a, b| {
                 let da = Self::parse_sort_date(&a.date);
                 let db = Self::parse_sort_date(&b.date);
@@ -976,6 +1014,9 @@ impl ShareLotService {
                 let pvd_fund_name = txs
                     .iter()
                     .find_map(|t| t.pvd_fund_name.as_ref().filter(|s| !s.is_empty()).cloned());
+                let pvd_amc_name = txs
+                    .iter()
+                    .find_map(|t| t.pvd_amc_name.as_ref().filter(|s| !s.is_empty()).cloned());
 
                 summaries.push(SymbolSummary {
                     symbol: symbol.clone(),
@@ -992,6 +1033,7 @@ impl ShareLotService {
                     employer_matching: empr_matching,
                     employer_earnings: empr_earnings,
                     pvd_fund_name,
+                    pvd_amc_name,
                 });
             }
 

@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -176,8 +180,40 @@ fun PvdHoldingsSection(
             }
         }
 
-        pvdPositions.forEach { pos ->
-            val weightPct = if (totalBalance > 0.0) (pos.holdingValue / totalBalance) * 100.0 else 0.0
+        val unassignedLabel = stringResource(R.string.pvd_unassignedAmc)
+        val amcGroups = pvdPositions
+            .groupBy { pos ->
+                (pos.pvdAmcId ?: pos.pvdAmcName ?: pos.pvdFundName)?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "unassigned"
+            }
+            .map { (amcKey, groupPositions) ->
+                val first = groupPositions.first()
+                val label = (first.pvdAmcName ?: first.pvdAmcNameTh ?: first.pvdFundName)
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: unassignedLabel
+                val abbr = first.pvdAmcAbbr?.trim()?.takeIf { it.isNotEmpty() }
+                val groupValue = groupPositions.sumOf { it.holdingValue }
+                val groupCost = groupPositions.sumOf { it.totalCost }
+                val groupEarnings = groupValue - groupCost
+                val groupReturnPct = if (groupCost > 0.0) (groupEarnings / groupCost) * 100.0 else 0.0
+                val groupWeightPct = if (totalBalance > 0.0) (groupValue / totalBalance) * 100.0 else 0.0
+                val masterFunds = groupPositions.mapNotNull { it.pvdFundName?.trim()?.takeIf { s -> s.isNotEmpty() } }.distinct()
+                AmcGroupUi(
+                    key = amcKey,
+                    label = label,
+                    abbr = abbr,
+                    masterFunds = masterFunds,
+                    totalValue = groupValue,
+                    earnings = groupEarnings,
+                    returnPct = groupReturnPct,
+                    weightPct = groupWeightPct,
+                    positions = groupPositions.sortedByDescending { it.holdingValue },
+                )
+            }
+            .sortedByDescending { it.totalValue }
+
+        amcGroups.forEach { group ->
             SgskCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -186,67 +222,135 @@ fun PvdHoldingsSection(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = pos.displaySymbol,
+                            text = if (group.abbr != null) "${group.abbr} · ${group.label}" else group.label,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = palette.textPrimary,
                         )
-                        Text(
-                            text = pos.policyName ?: pos.pvdFundName ?: pos.name,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary,
-                        )
-                    }
-                    TextButton(onClick = { onOpenFactsheet(pos) }) {
-                        Text(text = "Factsheet", color = palette.accent)
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.pvd_units),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
-                        )
-                        Text(
-                            text = Formatters.formatQuantity(pos.totalShares),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textPrimary,
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.pvd_weight),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textMuted,
-                        )
-                        Text(
-                            text = Formatters.formatPercent(weightPct, signed = false, decimals = 1),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textPrimary,
-                        )
+                        if (group.masterFunds.isNotEmpty()) {
+                            Text(
+                                text = group.masterFunds.joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                            )
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = Formatters.formatMoney(pos.holdingValue, currency, privacyMode),
+                            text = Formatters.formatMoney(group.totalValue, currency, privacyMode),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.textPrimary,
                         )
                         Text(
-                            text = "${Formatters.formatSignedMoney(pos.unrealizedPL, currency, privacyMode)} (${
-                                Formatters.formatPercent(pos.unrealizedPLPercent)
-                            })",
+                            text = "${Formatters.formatPercent(group.weightPct, signed = false, decimals = 1)} · ${Formatters.formatPercent(group.returnPct)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (pos.unrealizedPL >= 0.0) palette.plPositive else palette.plNegative,
+                            color = if (group.earnings >= 0.0) palette.plPositive else palette.plNegative,
                         )
+                    }
+                }
+            }
+
+            group.positions.forEach { pos ->
+                val weightPct = if (totalBalance > 0.0) (pos.holdingValue / totalBalance) * 100.0 else 0.0
+                SgskCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = pos.displaySymbol,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary,
+                                )
+                                IconButton(
+                                    onClick = { onOpenFactsheet(pos) },
+                                    modifier = Modifier.size(28.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Description,
+                                        contentDescription = stringResource(R.string.factsheet_viewBtn),
+                                        tint = palette.accent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            Text(
+                                text = pos.policyName ?: pos.pvdFundName ?: pos.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = Formatters.formatMoney(pos.holdingValue, currency, privacyMode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary,
+                            )
+                            Text(
+                                text = "${Formatters.formatSignedMoney(pos.unrealizedPL, currency, privacyMode)} (${
+                                    Formatters.formatPercent(pos.unrealizedPLPercent)
+                                })",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (pos.unrealizedPL >= 0.0) palette.plPositive else palette.plNegative,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.pvd_units),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                            )
+                            Text(
+                                text = Formatters.formatQuantity(pos.totalShares),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textPrimary,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pvd_weight),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textMuted,
+                            )
+                            Text(
+                                text = Formatters.formatPercent(weightPct, signed = false, decimals = 1),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textPrimary,
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private data class AmcGroupUi(
+    val key: String,
+    val label: String,
+    val abbr: String?,
+    val masterFunds: List<String>,
+    val totalValue: Double,
+    val earnings: Double,
+    val returnPct: Double,
+    val weightPct: Double,
+    val positions: List<PortfolioPosition>,
+)

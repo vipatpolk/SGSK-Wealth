@@ -34,6 +34,7 @@ const searchQuery = ref('');
 const sortBy = ref<SortKey>('value');
 const sortDir = ref<'asc' | 'desc'>('desc');
 const selectedSlice = ref<string | null>(null);
+const collapsedGroups = ref<Record<string, boolean>>({});
 const riskLevels = [1, 2, 3, 4, 5, 6, 7, 8];
 const sortOptions: Array<[SortKey, string]> = [
   ['value', 'pvd.sortByValue'],
@@ -61,8 +62,20 @@ function toDisplay(amount: number | undefined | null, fromCurrency: string): num
   return props.exchangeRate > 0 ? convertCurrency(n, from, to, props.exchangeRate) : n;
 }
 
+function slugifyAmc(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'amc';
+}
+
 const policies = computed(() => {
   const list = props.positions.filter((p) => p.assetType === 'provident-fund');
+  const symbolCounts = new Map<string, number>();
+  for (const p of list) {
+    symbolCounts.set(p.symbol, (symbolCounts.get(p.symbol) ?? 0) + 1);
+  }
   const draft = list.map((position) => {
     const from = position.currency || position.originalCurrency || 'THB';
     const holdingValue = toDisplay(position.holdingValue, from);
@@ -88,10 +101,28 @@ const policies = computed(() => {
       position.policyName?.trim() ||
       position.displaySymbol ||
       displaySymbol(position.symbol);
+    const amcKey = (position.pvdAmcId || position.pvdAmcName || position.pvdFundName || 'unassigned').trim();
+    const amcLabel =
+      (language.value === 'th'
+        ? position.pvdAmcNameTh || position.pvdAmcName || position.pvdFundName
+        : position.pvdAmcName || position.pvdAmcNameTh || position.pvdFundName
+      )?.trim() || t('pvd.unassignedAmc');
+    const amcAbbr = (position.pvdAmcAbbr || '').trim();
+    const amcSlug = slugifyAmc(amcKey);
+    const isCollidingSymbol = (symbolCounts.get(position.symbol) ?? 0) > 1;
+    const domIdSuffix = isCollidingSymbol ? `${position.symbol}-${amcSlug}` : position.symbol;
     return {
       position,
       symbol: position.symbol,
       displaySymbol: position.displaySymbol || displaySymbol(position.symbol),
+      uniqueKey: `${amcKey}::${position.symbol}`,
+      domIdSuffix,
+      isCollidingSymbol,
+      amcKey,
+      amcLabel,
+      amcAbbr,
+      pvdAmcName: position.pvdAmcName || '',
+      pvdAmcNameTh: position.pvdAmcNameTh || '',
       name,
       nameTh: position.nameTh || '',
       color: getSymbolColor(position.symbol),
@@ -169,9 +200,14 @@ const summary = computed(() => {
   }
   const riskTiers = Array.from(tierMap.values()).sort((a, b) => a.score - b.score);
 
-  const masterFundNames = Array.from(
-    new Set(policies.value.map((p) => p.pvdFundName).filter((n) => n && n.trim().length > 0)),
-  ).join(' · ');
+  const amcBadgesMap = new Map<string, { key: string; label: string; abbr: string }>();
+  for (const p of policies.value) {
+    if (!amcBadgesMap.has(p.amcKey)) {
+      amcBadgesMap.set(p.amcKey, { key: p.amcKey, label: p.amcLabel, abbr: p.amcAbbr });
+    }
+  }
+  const amcBadges = Array.from(amcBadgesMap.values());
+  const masterFundNames = amcBadges.map((b) => b.label).join(' · ');
 
   return {
     totalValue,
@@ -195,13 +231,15 @@ const summary = computed(() => {
     weightedRiskMeta,
     riskTiers,
     masterFundNames,
+    amcBadges,
+    amcCount: amcBadges.length,
   };
 });
 
 const donutSlices = computed(() =>
   policies.value.map((p) => ({
-    key: p.symbol,
-    label: p.displaySymbol,
+    key: p.uniqueKey,
+    label: p.isCollidingSymbol ? `${p.displaySymbol} (${p.amcAbbr || p.amcLabel})` : p.displaySymbol,
     sublabel: p.name,
     percent: p.weightPct,
     color: p.color,
@@ -215,13 +253,17 @@ const filteredPolicies = computed(() => {
   return [...policies.value]
     .filter(
       (p) =>
-        (!selectedSlice.value || p.symbol === selectedSlice.value) &&
+        (!selectedSlice.value || p.uniqueKey === selectedSlice.value) &&
         (!q ||
           p.symbol.toLowerCase().includes(q) ||
           p.displaySymbol.toLowerCase().includes(q) ||
           p.name.toLowerCase().includes(q) ||
           p.nameTh.toLowerCase().includes(q) ||
           p.pvdFundName.toLowerCase().includes(q) ||
+          p.amcLabel.toLowerCase().includes(q) ||
+          p.pvdAmcName.toLowerCase().includes(q) ||
+          p.pvdAmcNameTh.toLowerCase().includes(q) ||
+          p.amcAbbr.toLowerCase().includes(q) ||
           p.aimcType.toLowerCase().includes(q) ||
           p.aimcDescription.toLowerCase().includes(q) ||
           p.risk.code.toLowerCase().includes(q) ||
@@ -235,6 +277,52 @@ const filteredPolicies = computed(() => {
       return (a.holdingValue - b.holdingValue) * mult;
     });
 });
+
+const amcGroups = computed(() => {
+  const map = new Map<string, typeof filteredPolicies.value>();
+  for (const pol of filteredPolicies.value) {
+    const list = map.get(pol.amcKey) ?? [];
+    list.push(pol);
+    map.set(pol.amcKey, list);
+  }
+  const totalPvdValue = summary.value.totalValue;
+  return Array.from(map.entries())
+    .map(([amcKey, groupPolicies]) => {
+      const first = groupPolicies[0]!;
+      const totalValue = groupPolicies.reduce((acc, p) => acc + p.holdingValue, 0);
+      const principal = groupPolicies.reduce((acc, p) => acc + p.principal, 0);
+      const earnings = groupPolicies.reduce((acc, p) => acc + p.earnings, 0);
+      const empTotal = groupPolicies.reduce((acc, p) => acc + p.employeeTotal, 0);
+      const emrTotal = groupPolicies.reduce((acc, p) => acc + p.employerTotal, 0);
+      const masterFunds = Array.from(
+        new Set(groupPolicies.map((p) => p.pvdFundName).filter((n) => n.trim().length > 0)),
+      );
+      return {
+        amcKey,
+        amcLabel: first.amcLabel,
+        amcAbbr: first.amcAbbr,
+        iconSymbol: first.symbol,
+        iconFundName: first.pvdFundName,
+        masterFunds,
+        totalValue,
+        principal,
+        earnings,
+        returnPct: principal > 0 ? (earnings / principal) * 100 : 0,
+        weightPct: totalPvdValue > 0 ? (totalValue / totalPvdValue) * 100 : 0,
+        empTotal,
+        emrTotal,
+        policies: groupPolicies,
+      };
+    })
+    .sort((a, b) => b.totalValue - a.totalValue);
+});
+
+function toggleGroup(amcKey: string) {
+  collapsedGroups.value = {
+    ...collapsedGroups.value,
+    [amcKey]: !collapsedGroups.value[amcKey],
+  };
+}
 
 function setSort(key: SortKey) {
   if (sortBy.value === key) sortDir.value = sortDir.value === 'desc' ? 'asc' : 'desc';
@@ -261,7 +349,9 @@ function getQtyDigits(sym: string): number {
         <div class="space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">{{ t('pvd.eyebrow') }}</span>
-            <UiAppBadge v-if="summary.masterFundNames" tone="info">{{ summary.masterFundNames }}</UiAppBadge>
+            <UiAppBadge v-for="badge in summary.amcBadges" :key="badge.key" tone="info">
+              {{ badge.abbr ? `${badge.abbr} · ${badge.label}` : badge.label }}
+            </UiAppBadge>
           </div>
           <div class="flex flex-wrap items-baseline gap-3">
             <h3 class="hero-total-val font-mono text-2xl font-bold text-[var(--color-text-primary)]">
@@ -273,11 +363,19 @@ function getQtyDigits(sym: string): number {
             </UiAppBadge>
           </div>
           <div class="text-xs text-[var(--color-text-muted)]">
-            {{ t('pvd.activePolicies', {
-              count: policies.length,
-              unit: policies.length === 1 ? t('pvd.policySingular') : t('pvd.policiesPlural'),
-              currency,
-            }) }}
+            {{ summary.amcCount > 1
+              ? t('pvd.activePoliciesWithAmcs', {
+                  count: policies.length,
+                  unit: policies.length === 1 ? t('pvd.policySingular') : t('pvd.policiesPlural'),
+                  amcCount: summary.amcCount,
+                  amcUnit: summary.amcCount === 1 ? t('pvd.amcSingular') : t('pvd.amcsPlural'),
+                  currency,
+                })
+              : t('pvd.activePolicies', {
+                  count: policies.length,
+                  unit: policies.length === 1 ? t('pvd.policySingular') : t('pvd.policiesPlural'),
+                  currency,
+                }) }}
           </div>
         </div>
         <UiAppButton id="pvd-refresh-btn" size="sm" :disabled="loading" :title="t('pvd.refreshTitle')" @click="emit('refresh')">
@@ -450,8 +548,8 @@ function getQtyDigits(sym: string): number {
       </div>
     </div>
 
-    <!-- Policy Cards -->
-    <div id="pvd-policies-section" class="space-y-3">
+    <!-- Policy Cards Grouped by AMC -->
+    <div id="pvd-policies-section" class="space-y-4">
       <div class="flex items-center justify-between">
         <h4 class="text-sm font-bold text-[var(--color-text-primary)]">{{ t('pvd.subPolicyHeading') }}</h4>
         <span class="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-0.5 font-mono text-xs text-[var(--color-text-muted)]">
@@ -459,119 +557,242 @@ function getQtyDigits(sym: string): number {
         </span>
       </div>
 
-      <div
-        v-for="pol in filteredPolicies"
-        :id="`pvd-policy-${pol.symbol}`"
-        :key="pol.symbol"
-        class="pvd-policy-card rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-4 space-y-3"
-      >
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex min-w-0 items-center gap-3">
-            <SymbolIcon :symbol="pol.symbol" asset-type="provident-fund" :size="36" :fund-name="pol.pvdFundName" />
-            <div class="min-w-0 space-y-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="font-mono text-xs font-bold text-[var(--color-accent)]">{{ pol.displaySymbol }}</span>
-                <UiAppBadge tone="neutral">{{ t('pvd.weightPctLabel', { pct: pol.weightPct.toFixed(1) }) }}</UiAppBadge>
-                <UiAppBadge :tone="pol.risk.tier === 'high' || pol.risk.tier === 'very-high' ? 'negative' : pol.risk.tier === 'moderate' ? 'warning' : 'positive'">
-                  {{ pol.risk.code }} · {{ pol.risk.label }}
-                </UiAppBadge>
-                <UiAppBadge v-if="pol.aimcType">AIMC: {{ pol.aimcType }}</UiAppBadge>
-                <span v-if="pol.aimcDescription" class="text-[11px] text-[var(--color-text-muted)]">{{ pol.aimcDescription }}</span>
-              </div>
-              <div class="pvd-policy-name text-sm font-semibold text-[var(--color-text-primary)]">{{ pol.name }}</div>
-              <div v-if="pol.pvdFundName" class="text-xs text-[var(--color-text-muted)]">{{ pol.pvdFundName }}</div>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-3">
-            <div class="text-right font-mono">
-              <div class="privacy-mask text-base font-bold text-[var(--color-text-primary)]">{{ formatMoney(pol.holdingValue, currency) }}</div>
-              <SecondaryCurrency :amount="pol.holdingValue" :exchange-rate="exchangeRate" :has-rate="hasRate" variant="compact" />
-              <div class="text-xs font-semibold" :class="pol.returnPct >= 0 ? 'pl-positive' : 'pl-negative'">
-                {{ formatSignedMoney(pol.earnings, currency) }} ({{ formatPercent(pol.returnPct) }})
-              </div>
-            </div>
-            <UiAppButton
-              :id="`btn-pvd-factsheet-${pol.symbol}`"
-              size="xs"
-              @click="emit('openFactsheet', pol.symbol, 'provident-fund', pol.pvdFundName, pol.name, pol.nameTh)"
-            >
-              {{ t('factsheet.viewBtn') }}
-            </UiAppButton>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5 border-t border-[var(--color-border)] pt-3 text-xs sm:grid-cols-4">
-          <div>
-            <div class="text-[11px] text-[var(--color-text-muted)]">{{ t('summary.totalUnits') }}</div>
-            <div class="privacy-mask font-mono font-semibold">{{ pol.totalShares.toLocaleString(undefined, { maximumFractionDigits: getQtyDigits(pol.symbol) }) }}</div>
-          </div>
-          <div>
-            <div class="text-[11px] text-[var(--color-text-muted)]">{{ t('pvd.currentNav') }}</div>
-            <div class="font-mono font-semibold">{{ pol.currentPrice.toFixed(getPriceDigits(pol.symbol)) }}</div>
-          </div>
-          <div>
-            <div class="text-[11px] text-[var(--color-text-muted)]">{{ t('pvd.principalCost') }}</div>
-            <div class="privacy-mask font-mono font-semibold">{{ formatMoney(pol.principal, currency) }}</div>
-          </div>
-          <div>
-            <div class="text-[11px] text-[var(--color-text-muted)]">{{ t('pvd.avgUnitCost') }}</div>
-            <div class="font-mono font-semibold">{{ pol.averageCost.toFixed(getPriceDigits(pol.symbol)) }}</div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
-          <div class="pvd-pool-box emp rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-1.5">
-            <div class="flex items-center justify-between font-semibold text-[var(--color-text-primary)]">
-              <span>{{ t('pvd.empPoolTitle') }}</span>
-              <span class="privacy-mask font-mono">{{ formatMoney(pol.employeeTotal, currency) }}</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2 text-[11px]">
-              <div>
-                <div class="text-[var(--color-text-muted)]">{{ t('pvd.empContribPrincipal') }}</div>
-                <div class="privacy-mask font-mono font-medium">{{ formatMoney(pol.employeePrincipal, currency) }}</div>
-              </div>
-              <div>
-                <div class="text-[var(--color-text-muted)]">{{ t('pvd.empContribEarnings') }}</div>
-                <div class="privacy-mask font-mono font-medium" :class="pol.employeeEarnings >= 0 ? 'pl-positive' : 'pl-negative'">
-                  {{ formatSignedMoney(pol.employeeEarnings, currency) }}
-                </div>
-              </div>
-              <div>
-                <div class="text-[var(--color-text-muted)]">{{ t('pvd.unitsLabel') }}</div>
-                <div class="privacy-mask font-mono font-medium">{{ pol.employeeShares.toLocaleString(undefined, { maximumFractionDigits: getQtyDigits(pol.symbol) }) }}</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="pvd-pool-box empr rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 space-y-1.5">
-            <div class="flex items-center justify-between font-semibold text-[var(--color-text-primary)]">
-              <span>{{ t('pvd.emprPoolTitle') }}</span>
-              <span class="privacy-mask font-mono">{{ formatMoney(pol.employerTotal, currency) }}</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2 text-[11px]">
-              <div>
-                <div class="text-[var(--color-text-muted)]">{{ t('pvd.emprMatchPrincipal') }}</div>
-                <div class="privacy-mask font-mono font-medium">{{ formatMoney(pol.employerPrincipal, currency) }}</div>
-              </div>
-              <div>
-                <div class="text-[var(--color-text-muted)]">{{ t('pvd.emprMatchEarnings') }}</div>
-                <div class="privacy-mask font-mono font-medium" :class="pol.employerEarnings >= 0 ? 'pl-positive' : 'pl-negative'">
-                  {{ formatSignedMoney(pol.employerEarnings, currency) }}
-                </div>
-              </div>
-              <div>
-                <div class="text-[var(--color-text-muted)]">{{ t('pvd.unitsLabel') }}</div>
-                <div class="privacy-mask font-mono font-medium">{{ pol.employerShares.toLocaleString(undefined, { maximumFractionDigits: getQtyDigits(pol.symbol) }) }}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="pol.objective" class="border-t border-[var(--color-border)] pt-2 text-xs text-[var(--color-text-secondary)]">
-          <span class="font-semibold text-[var(--color-text-primary)]">{{ t('pvd.secObjective') }}</span> {{ pol.objective }}
-        </div>
+      <div v-if="amcGroups.length === 0" class="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-6 text-center space-y-2">
+        <div class="text-sm text-[var(--color-text-muted)]">{{ t('pvd.noMatchPolicy', { query: searchQuery }) }}</div>
+        <UiAppButton v-if="searchQuery || selectedSlice" size="xs" @click="searchQuery = ''; selectedSlice = null;">
+          {{ t('pvd.clearFilter') }}
+        </UiAppButton>
       </div>
+
+      <section
+        v-for="group in amcGroups"
+        :key="group.amcKey"
+        :data-amc-key="group.amcKey"
+        class="pvd-amc-group rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-4 space-y-3"
+      >
+        <div class="pvd-amc-group-header grid grid-cols-1 gap-3 border-b border-[var(--color-border)] pb-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div class="flex min-w-0 items-center gap-3">
+            <SymbolIcon :symbol="group.iconSymbol" asset-type="provident-fund" :size="32" :fund-name="group.iconFundName" />
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <h5 class="truncate text-sm font-bold text-[var(--color-text-primary)]" :title="group.amcLabel">{{ group.amcLabel }}</h5>
+                <UiAppBadge v-if="group.amcAbbr" tone="info">{{ group.amcAbbr }}</UiAppBadge>
+                <UiAppBadge tone="neutral">{{ t('pvd.policiesCount', { count: group.policies.length }) }}</UiAppBadge>
+                <UiAppBadge tone="neutral">{{ t('pvd.amcShare', { pct: group.weightPct.toFixed(1) }) }}</UiAppBadge>
+              </div>
+              <div v-if="group.masterFunds.length > 0" class="truncate text-xs text-[var(--color-text-muted)]" :title="group.masterFunds.join(' · ')">
+                {{ group.masterFunds.join(' · ') }}
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 sm:justify-end">
+            <div class="text-left font-mono tabular-nums sm:text-right">
+              <div class="privacy-mask text-sm font-bold text-[var(--color-text-primary)]">
+                {{ formatMoney(group.totalValue, currency) }}
+              </div>
+              <div class="text-[11px] font-semibold" :class="group.earnings >= 0 ? 'pl-positive' : 'pl-negative'">
+                {{ formatSignedMoney(group.earnings, currency) }} ({{ formatPercent(group.returnPct) }})
+              </div>
+            </div>
+            <button
+              type="button"
+              class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+              :title="collapsedGroups[group.amcKey] ? t('pvd.expandGroup') : t('pvd.collapseGroup')"
+              :aria-label="collapsedGroups[group.amcKey] ? t('pvd.expandGroup') : t('pvd.collapseGroup')"
+              :aria-expanded="!collapsedGroups[group.amcKey]"
+              @click="toggleGroup(group.amcKey)"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="h-3.5 w-3.5 transition-transform duration-150"
+                :class="collapsedGroups[group.amcKey] ? '-rotate-90' : 'rotate-0'"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="!collapsedGroups[group.amcKey]" class="space-y-3">
+          <div class="grid grid-cols-2 gap-2.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 sm:grid-cols-4">
+            <div class="min-w-0">
+              <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('pvd.principalCost') }}</div>
+              <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-semibold text-[var(--color-text-primary)]">{{ formatMoney(group.principal, currency) }}</div>
+            </div>
+            <div class="min-w-0">
+              <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('pvd.totalEarnings') }}</div>
+              <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-semibold" :class="group.earnings >= 0 ? 'pl-positive' : 'pl-negative'">{{ formatSignedMoney(group.earnings, currency) }}</div>
+            </div>
+            <div class="min-w-0">
+              <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('pvd.empPoolTitle') }}</div>
+              <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-semibold text-[var(--color-text-primary)]">{{ formatMoney(group.empTotal, currency) }}</div>
+            </div>
+            <div class="min-w-0">
+              <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('pvd.emprPoolTitle') }}</div>
+              <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-semibold text-[var(--color-text-primary)]">{{ formatMoney(group.emrTotal, currency) }}</div>
+            </div>
+          </div>
+
+          <div
+            v-for="pol in group.policies"
+            :id="`pvd-policy-${pol.domIdSuffix}`"
+            :key="pol.uniqueKey"
+            :data-symbol="pol.symbol"
+            :data-amc="pol.amcKey"
+            class="pvd-policy-card rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 space-y-3"
+          >
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+              <div class="flex min-w-0 items-start gap-3">
+                <SymbolIcon :symbol="pol.symbol" asset-type="provident-fund" :size="36" :fund-name="pol.pvdFundName" class="mt-0.5" />
+                <div class="min-w-0 flex-1 space-y-1.5">
+                  <div class="flex min-w-0 items-center gap-2">
+                    <span
+                      class="shrink-0 rounded border px-2 py-0.5 font-mono text-xs font-bold"
+                      :style="{
+                        backgroundColor: `${pol.color}18`,
+                        color: pol.color,
+                        borderColor: `${pol.color}30`,
+                      }"
+                    >
+                      {{ pol.displaySymbol }}
+                    </span>
+                    <div class="pvd-policy-name min-w-0 truncate text-sm font-semibold text-[var(--color-text-primary)]" :title="pol.name">
+                      {{ pol.name }}
+                    </div>
+                    <button
+                      :id="`btn-pvd-factsheet-${pol.domIdSuffix}`"
+                      type="button"
+                      class="factsheet-icon-btn inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-[var(--color-surface-raised)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                      :title="t('factsheet.viewBtn')"
+                      :aria-label="t('factsheet.viewBtn')"
+                      @click="emit('openFactsheet', pol.symbol, 'provident-fund', pol.pvdFundName, pol.name, pol.nameTh)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="16" y1="13" x2="8" y2="13" />
+                        <line x1="16" y1="17" x2="8" y2="17" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <UiAppBadge tone="neutral">{{ t('pvd.weightPctLabel', { pct: pol.weightPct.toFixed(1) }) }}</UiAppBadge>
+                    <UiAppBadge :tone="pol.risk.tier === 'high' || pol.risk.tier === 'very-high' ? 'negative' : pol.risk.tier === 'moderate' ? 'warning' : 'positive'">
+                      {{ pol.risk.code }} · {{ pol.risk.label }}
+                    </UiAppBadge>
+                    <UiAppBadge v-if="pol.aimcType" :title="pol.aimcDescription || pol.aimcType">AIMC: {{ pol.aimcType }}</UiAppBadge>
+                    <span v-if="pol.pvdFundName && pol.pvdFundName !== group.amcLabel" class="truncate text-[11px] text-[var(--color-text-muted)]" :title="pol.pvdFundName">
+                      {{ pol.pvdFundName }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex flex-row items-baseline justify-between gap-2 border-t border-[var(--color-border)] pt-2 font-mono tabular-nums md:flex-col md:items-end md:justify-center md:border-t-0 md:pt-0 md:text-right">
+                <div class="privacy-mask text-base font-bold text-[var(--color-text-primary)]">{{ formatMoney(pol.holdingValue, currency) }}</div>
+                <div class="flex items-center gap-2 md:flex-col md:items-end md:gap-0.5">
+                  <SecondaryCurrency :amount="pol.holdingValue" :exchange-rate="exchangeRate" :has-rate="hasRate" variant="compact" />
+                  <div class="text-xs font-semibold" :class="pol.returnPct >= 0 ? 'pl-positive' : 'pl-negative'">
+                    {{ formatSignedMoney(pol.earnings, currency) }} ({{ formatPercent(pol.returnPct) }})
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 border-t border-[var(--color-border)] pt-3 sm:grid-cols-4">
+              <div class="min-w-0 rounded-[var(--radius-sm)] border border-[var(--color-border)]/70 bg-[var(--color-surface-raised)]/60 px-2.5 py-2">
+                <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('summary.totalUnits') }}</div>
+                <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-semibold text-[var(--color-text-primary)]">
+                  {{ pol.totalShares.toLocaleString(undefined, { maximumFractionDigits: getQtyDigits(pol.symbol) }) }}
+                </div>
+              </div>
+              <div class="min-w-0 rounded-[var(--radius-sm)] border border-[var(--color-border)]/70 bg-[var(--color-surface-raised)]/60 px-2.5 py-2">
+                <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('pvd.currentNav') }}</div>
+                <div class="mt-0.5 font-mono tabular-nums text-xs font-semibold text-[var(--color-text-primary)]">
+                  {{ pol.currentPrice.toFixed(getPriceDigits(pol.symbol)) }}
+                </div>
+              </div>
+              <div class="min-w-0 rounded-[var(--radius-sm)] border border-[var(--color-border)]/70 bg-[var(--color-surface-raised)]/60 px-2.5 py-2">
+                <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('pvd.principalCost') }}</div>
+                <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-semibold text-[var(--color-text-primary)]">
+                  {{ formatMoney(pol.principal, currency) }}
+                </div>
+              </div>
+              <div class="min-w-0 rounded-[var(--radius-sm)] border border-[var(--color-border)]/70 bg-[var(--color-surface-raised)]/60 px-2.5 py-2">
+                <div class="truncate text-[10px] uppercase tracking-wide text-[var(--color-text-muted)]">{{ t('pvd.avgUnitCost') }}</div>
+                <div class="mt-0.5 font-mono tabular-nums text-xs font-semibold text-[var(--color-text-primary)]">
+                  {{ pol.averageCost.toFixed(getPriceDigits(pol.symbol)) }}
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 text-xs">
+              <div class="pvd-pool-box emp rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2 font-semibold text-[var(--color-text-primary)]">
+                  <span class="flex items-center gap-1.5 truncate">
+                    <span class="h-2 w-2 shrink-0 rounded-full bg-sky-500" />
+                    <span class="truncate">{{ t('pvd.empPoolTitle') }}</span>
+                  </span>
+                  <span class="privacy-mask shrink-0 font-mono tabular-nums">{{ formatMoney(pol.employeeTotal, currency) }}</span>
+                </div>
+                <div class="grid grid-cols-3 items-end gap-2 border-t border-[var(--color-border)]/60 pt-2">
+                  <div class="min-w-0">
+                    <div class="truncate text-[10px] text-[var(--color-text-muted)]" :title="t('pvd.empContribPrincipal')">{{ t('pvd.empContribPrincipal') }}</div>
+                    <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-medium text-[var(--color-text-primary)]">{{ formatMoney(pol.employeePrincipal, currency) }}</div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="truncate text-[10px] text-[var(--color-text-muted)]" :title="t('pvd.empContribEarnings')">{{ t('pvd.empContribEarnings') }}</div>
+                    <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-medium" :class="pol.employeeEarnings >= 0 ? 'pl-positive' : 'pl-negative'">
+                      {{ formatSignedMoney(pol.employeeEarnings, currency) }}
+                    </div>
+                  </div>
+                  <div class="min-w-0 text-right">
+                    <div class="truncate text-[10px] text-[var(--color-text-muted)]" :title="t('pvd.unitsLabel')">{{ t('pvd.unitsLabel') }}</div>
+                    <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-medium text-[var(--color-text-primary)]">{{ pol.employeeShares.toLocaleString(undefined, { maximumFractionDigits: getQtyDigits(pol.symbol) }) }}</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pvd-pool-box empr rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-raised)] p-3 space-y-2">
+                <div class="flex items-center justify-between gap-2 font-semibold text-[var(--color-text-primary)]">
+                  <span class="flex items-center gap-1.5 truncate">
+                    <span class="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                    <span class="truncate">{{ t('pvd.emprPoolTitle') }}</span>
+                  </span>
+                  <span class="privacy-mask shrink-0 font-mono tabular-nums">{{ formatMoney(pol.employerTotal, currency) }}</span>
+                </div>
+                <div class="grid grid-cols-3 items-end gap-2 border-t border-[var(--color-border)]/60 pt-2">
+                  <div class="min-w-0">
+                    <div class="truncate text-[10px] text-[var(--color-text-muted)]" :title="t('pvd.emprMatchPrincipal')">{{ t('pvd.emprMatchPrincipal') }}</div>
+                    <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-medium text-[var(--color-text-primary)]">{{ formatMoney(pol.employerPrincipal, currency) }}</div>
+                  </div>
+                  <div class="min-w-0">
+                    <div class="truncate text-[10px] text-[var(--color-text-muted)]" :title="t('pvd.emprMatchEarnings')">{{ t('pvd.emprMatchEarnings') }}</div>
+                    <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-medium" :class="pol.employerEarnings >= 0 ? 'pl-positive' : 'pl-negative'">
+                      {{ formatSignedMoney(pol.employerEarnings, currency) }}
+                    </div>
+                  </div>
+                  <div class="min-w-0 text-right">
+                    <div class="truncate text-[10px] text-[var(--color-text-muted)]" :title="t('pvd.unitsLabel')">{{ t('pvd.unitsLabel') }}</div>
+                    <div class="privacy-mask mt-0.5 font-mono tabular-nums text-xs font-medium text-[var(--color-text-primary)]">{{ pol.employerShares.toLocaleString(undefined, { maximumFractionDigits: getQtyDigits(pol.symbol) }) }}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="pol.objective" class="border-t border-[var(--color-border)] pt-2 text-xs text-[var(--color-text-secondary)]">
+              <span class="font-semibold text-[var(--color-text-primary)]">{{ t('pvd.secObjective') }}</span> {{ pol.objective }}
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>

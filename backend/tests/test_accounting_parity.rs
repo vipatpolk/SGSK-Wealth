@@ -138,6 +138,7 @@ fn test_rust_fifo_and_csv_parity_against_shared_fixtures() {
                 employer_matching: None,
                 employer_earnings: None,
                 pvd_fund_name: None,
+                pvd_amc_name: None,
             })
             .collect();
 

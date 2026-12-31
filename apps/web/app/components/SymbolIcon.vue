@@ -5,12 +5,14 @@ const props = withDefaults(
   defineProps<{
     symbol: string;
     assetType?: string;
+    fundName?: string;
     size?: number;
     shape?: 'circle' | 'rounded';
     alt?: string;
   }>(),
   {
     assetType: '',
+    fundName: '',
     size: 36,
     shape: 'rounded',
     alt: '',
@@ -34,13 +36,18 @@ const isMutualFund = computed(
     props.symbol.toUpperCase().endsWith('.FUND') ||
     props.symbol.toUpperCase().endsWith('.BKFUND'),
 );
-const iconUrl = computed(() =>
-  cleanSymbol.value ? `${baseUrl}/icon/${encodeURIComponent(props.symbol)}` : '',
-);
+const iconUrl = computed(() => {
+  if (!cleanSymbol.value) return '';
+  const params = new URLSearchParams();
+  if (props.assetType) params.set('asset_type', props.assetType);
+  if (props.fundName) params.set('fund_name', props.fundName);
+  const qs = params.toString();
+  return `${baseUrl}/icon/${encodeURIComponent(props.symbol)}${qs ? `?${qs}` : ''}`;
+});
 const fontSize = computed(() => Math.max(10, Math.round(props.size * 0.34)));
 
 watch(
-  () => props.symbol,
+  () => [props.symbol, props.assetType, props.fundName],
   () => {
     isLoaded.value = false;
     hasError.value = false;

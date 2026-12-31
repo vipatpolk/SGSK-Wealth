@@ -84,7 +84,7 @@ fun HoldingsScreen(
     portfolioState: PortfolioUiState,
     prefs: UserPreferences,
     onRefresh: () -> Unit,
-    onLoadFactsheet: suspend (String, String) -> Result<FundFactsheetResponse>,
+    onLoadFactsheet: suspend (String, String, String?) -> Result<FundFactsheetResponse>,
     onViewSymbolTransactions: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -94,7 +94,7 @@ fun HoldingsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedSort by remember { mutableStateOf(HoldingsSort.VALUE) }
     var expandedSymbols by remember { mutableStateOf(setOf<String>()) }
-    var factsheetTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var factsheetTarget by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
 
     val openPositions = portfolioState.holdings.openPositions
     val closedPositions = portfolioState.holdings.closedPositions
@@ -132,10 +132,11 @@ fun HoldingsScreen(
         }
     }
 
-    factsheetTarget?.let { (sym, type) ->
+    factsheetTarget?.let { (sym, type, fundName) ->
         FundFactsheetSheet(
             symbol = sym,
             assetType = type,
+            fundName = fundName,
             onLoadFactsheet = onLoadFactsheet,
             onDismiss = { factsheetTarget = null },
         )
@@ -180,7 +181,7 @@ fun HoldingsScreen(
                         pvdPositions = pvdPositions,
                         currency = prefs.currency,
                         privacyMode = prefs.privacyMode,
-                        onOpenFactsheet = { pos -> factsheetTarget = pos.symbol to pos.assetType },
+                        onOpenFactsheet = { pos -> factsheetTarget = Triple(pos.symbol, pos.assetType, pos.pvdFundName) },
                     )
                 }
             } else {
@@ -269,7 +270,7 @@ fun HoldingsScreen(
                                         expandedSymbols + pos.symbol
                                     }
                                 },
-                                onOpenFactsheet = { factsheetTarget = pos.symbol to pos.assetType },
+                                onOpenFactsheet = { factsheetTarget = Triple(pos.symbol, pos.assetType, pos.pvdFundName) },
                                 onViewTrades = { onViewSymbolTransactions(pos.symbol) },
                             )
                         }

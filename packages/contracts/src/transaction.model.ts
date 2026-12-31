@@ -10,6 +10,7 @@ export interface Transaction {
   txType?: string;
   note?: string;
   pvdFundName?: string;
+  pvdAmcName?: string;
 }
 
 export interface ShareLot {
@@ -55,6 +56,7 @@ export interface SymbolSummary {
   employerMatching?: number;
   employerEarnings?: number;
   pvdFundName?: string;
+  pvdAmcName?: string;
   policyName?: string;
   aimcType?: string;
   aimcDescription?: string;

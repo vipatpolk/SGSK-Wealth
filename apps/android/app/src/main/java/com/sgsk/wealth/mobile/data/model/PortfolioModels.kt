@@ -81,7 +81,15 @@ data class PortfolioPosition(
     val employerMatching: Double? = null,
     val employerEarnings: Double? = null,
     val pvdFundName: String? = null,
+    val pvdAmcId: String? = null,
+    val pvdAmcName: String? = null,
+    val pvdAmcNameTh: String? = null,
+    val pvdAmcAbbr: String? = null,
     val policyName: String? = null,
+    val aimcType: String? = null,
+    val aimcDescription: String? = null,
+    val riskLevel: String? = null,
+    val objective: String? = null,
 )
 
 @Serializable

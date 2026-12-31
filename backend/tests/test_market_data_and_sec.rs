@@ -426,9 +426,9 @@ async fn test_nav_service_sec_mf_pvd_factsheets_and_amc_resolution() {
     Mock::given(method("GET"))
         .and(path("/v1/pvd/factsheet/PVD_ACT/policy"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-            {"policy_abbr_name": "PVDSP500", "unique_id": "POL_OLD", "sub_policy_end_date": "2023-12-31"},
-            {"policy_abbr_name": "PVDSP500", "unique_id": "POL_ACT", "policy_desc": "S&P 500 Policy", "sub_policy_inception_date": "2020-01-01", "last_upd_date": "2026-07-01"},
-            {"policy_abbr_name": "PVDOTHER", "unique_id": "POL_SIBLING", "sub_policy_inception_date": "2021-01-01"}
+            {"sub_policy_id": "PVDSP500", "policy_abbr_name": "PVDSP500", "unique_id": "POL_OLD", "sub_policy_end_date": "2023-12-31"},
+            {"sub_policy_id": "PVDSP500", "policy_abbr_name": "PVDSP500", "unique_id": "POL_ACT", "policy_desc": "S&P 500 Policy", "sub_policy_inception_date": "2020-01-01", "last_upd_date": "2026-07-01"},
+            {"sub_policy_id": "PVDOTHER", "policy_abbr_name": "PVDOTHER", "unique_id": "POL_SIBLING", "sub_policy_inception_date": "2021-01-01"}
         ])))
         .mount(&mock_server)
         .await;
@@ -552,8 +552,39 @@ async fn test_nav_service_sec_mf_pvd_factsheets_and_amc_resolution() {
         .fetch_fund_factsheet("PVDSP500", "provident-fund", Some("Master PVD"))
         .await;
     assert_eq!(pvd_sheet.proj_id.as_deref(), Some("PVD_ACT"));
+    assert_eq!(pvd_sheet.amc_name.as_deref(), Some("BBL Asset Management"));
+    assert_eq!(pvd_sheet.fund_class_name.as_deref(), Some("Master PVD"));
     // Sibling POL_SIBLING (2.0%) must NOT leak into POL_ACT performance
     assert!(pvd_sheet.performance.iter().all(|p| p.value != Some(2.0)));
+
+    let policies = nav
+        .fetch_pvd_policies(Some("PVD_ACT"), Some("Master PVD"))
+        .await;
+    let pol_act = policies.get("PVDSP500").unwrap();
+    assert_eq!(
+        pol_act.get("amcId").and_then(|v| v.as_str()),
+        Some("AMC_PVD")
+    );
+    assert_eq!(
+        pol_act.get("amcName").and_then(|v| v.as_str()),
+        Some("BBL Asset Management")
+    );
+    assert_eq!(
+        pol_act.get("amcAbbr").and_then(|v| v.as_str()),
+        Some("BBLAM")
+    );
+
+    let proj_by_hint = nav
+        .fetch_pvd_proj_id_with_amc("Master PVD", Some("BBLAM"))
+        .await;
+    assert_eq!(proj_by_hint.as_deref(), Some("PVD_ACT"));
+
+    // Without fund_name, build_pvd_factsheet must NOT fall back to a hardcoded SCB master fund
+    let unknown_sheet = nav
+        .fetch_fund_factsheet("PVD_UNKNOWN", "provident-fund", None)
+        .await;
+    assert!(unknown_sheet.proj_id.is_none());
+    assert!(unknown_sheet.amc_name.is_none());
 
     let amc_details = nav
         .resolve_fund_amc_details("PVDSP500", "provident-fund", Some("Master PVD"))

@@ -614,7 +614,7 @@
     <string name="pvd_policyAllocation">สัดส่วนนโยบายการลงทุน</string>
     <string name="pvd_riskDistribution">การกระจายตามระดับความเสี่ยง</string>
     <string name="pvd_policyDirectory">รายชื่อนโยบายและรายละเอียดเงินสะสม</string>
-    <string name="pvd_searchPlaceholder">ค้นหารหัสนโยบาย ประเภท AIMC หรือวัตถุประสงค์...</string>
+    <string name="pvd_searchPlaceholder">ค้นหารหัสนโยบาย บลจ. ประเภท AIMC หรือวัตถุประสงค์...</string>
     <string name="pvd_sortByValue">มูลค่า</string>
     <string name="pvd_sortByReturn">ผลตอบแทน %%</string>
     <string name="pvd_sortByPrincipal">เงินต้น</string>
@@ -696,6 +696,14 @@
     <string name="pvd_rs_7">เสี่ยงสูงมาก</string>
     <string name="pvd_rs_8">เสี่ยงสูงมากเป็นพิเศษ</string>
     <string name="pvd_rs_unknown">ยังไม่ระบุ</string>
+    <string name="pvd_amcSingular">บลจ.</string>
+    <string name="pvd_amcsPlural">บลจ.</string>
+    <string name="pvd_activePoliciesWithAmcs">%1$s %2$sที่ลงทุนอยู่ ใน %3$s %4$s · สกุลเงินแสดงผล: %5$s</string>
+    <string name="pvd_amcShare">%1$s%% ของ PVD</string>
+    <string name="pvd_amcSubtotal">ยอดรวม บลจ.</string>
+    <string name="pvd_unassignedAmc">บลจ. อื่นๆ / ไม่ระบุ</string>
+    <string name="pvd_collapseGroup">ย่อ</string>
+    <string name="pvd_expandGroup">ขยาย</string>
     <string name="tools_label">เครื่องมือที่เลือก:</string>
     <string name="tools_avgCost_title">เครื่องมือคำนวณต้นทุนเฉลี่ย</string>
     <string name="tools_avgCost_short">ต้นทุนเฉลี่ย</string>

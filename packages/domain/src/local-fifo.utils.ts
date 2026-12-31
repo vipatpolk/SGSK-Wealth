@@ -365,6 +365,7 @@ interface InternalOpenSummary {
   employerMatching?: number;
   employerEarnings?: number;
   pvdFundName?: string;
+  pvdAmcName?: string;
 }
 
 interface InternalClosedSummary {
@@ -388,9 +389,17 @@ export function processLocalTransactionsFifo(transactions: LocalTransaction[]): 
 } {
   const bySymbol = new Map<string, LocalTransaction[]>();
   for (const tx of transactions) {
-    const key = tx.symbol.trim().toUpperCase();
+    const cleanSymbol = tx.symbol.trim().toUpperCase();
+    const normalizedAsset = getAssetType(tx.assetType, cleanSymbol);
+    let key = cleanSymbol;
+    if (normalizedAsset === 'provident-fund') {
+      const scope = (tx.pvdFundName || tx.pvdAmcName || '').trim().toLowerCase();
+      if (scope) {
+        key = `${cleanSymbol}::${scope}`;
+      }
+    }
     const list = bySymbol.get(key) || [];
-    list.push({ ...tx, symbol: key });
+    list.push({ ...tx, symbol: cleanSymbol });
     bySymbol.set(key, list);
   }
 
@@ -398,7 +407,8 @@ export function processLocalTransactionsFifo(transactions: LocalTransaction[]): 
   const closedSummaries: InternalClosedSummary[] = [];
   const transactionSummaries: SymbolTransactionSummary[] = [];
 
-  for (const [symbol, list] of bySymbol.entries()) {
+  for (const list of bySymbol.values()) {
+    const symbol = list[0].symbol;
     const sorted = [...list].sort((a, b) => {
       const dateCmp = parseSortDate(a.date).localeCompare(parseSortDate(b.date));
       if (dateCmp !== 0) return dateCmp;
@@ -587,6 +597,7 @@ export function processLocalTransactionsFifo(transactions: LocalTransaction[]): 
       const emprMatch = sorted.reduce((acc, t) => acc + (t.employerMatching ?? 0), 0);
       const emprEarnings = sorted.reduce((acc, t) => acc + (t.employerEarnings ?? 0), 0);
       const pvdFundName = sorted.find((t) => t.pvdFundName)?.pvdFundName;
+      const pvdAmcName = sorted.find((t) => t.pvdAmcName)?.pvdAmcName;
 
       openSummaries.push({
         symbol,
@@ -601,6 +612,7 @@ export function processLocalTransactionsFifo(transactions: LocalTransaction[]): 
         employerMatching: emprMatch > 0 ? emprMatch : undefined,
         employerEarnings: emprEarnings !== 0 ? emprEarnings : undefined,
         pvdFundName,
+        pvdAmcName,
       });
     }
 
@@ -757,6 +769,7 @@ export function buildLocalHoldingsResponse(
       employerMatching: s.employerMatching,
       employerEarnings: s.employerEarnings,
       pvdFundName: s.pvdFundName,
+      pvdAmcName: s.pvdAmcName,
     };
   });
 

@@ -147,6 +147,7 @@ fn fifo_and_csv_engines_match_shared_golden_fixtures() {
                 employer_matching: None,
                 employer_earnings: None,
                 pvd_fund_name: None,
+                pvd_amc_name: None,
             })
             .collect();
 

@@ -139,6 +139,7 @@ class SgskApiClient(
     suspend fun getFundFactsheet(
         symbol: String,
         assetType: String = "mutual-fund",
+        fundName: String? = null,
         bearerToken: String? = null,
         userId: String? = null,
     ): FundFactsheetResponse {
@@ -146,6 +147,9 @@ class SgskApiClient(
             applyAuth(bearerToken, userId)
             parameter("symbol", symbol)
             parameter("asset_type", assetType)
+            if (!fundName.isNullOrBlank()) {
+                parameter("fund_name", fundName)
+            }
         }.body()
     }
 }

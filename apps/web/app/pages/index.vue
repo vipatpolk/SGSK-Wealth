@@ -24,7 +24,7 @@ const { t } = useI18n();
 const { settings } = useUserSettings();
 const { holdings, dividends, isDividendsPending, allocation, transactionSummaries, exchangeRate, hasRate, refreshAll } = usePortfolioData();
 
-const factsheetTarget = ref<{ symbol: string; assetType: string } | null>(null);
+const factsheetTarget = ref<{ symbol: string; assetType: string; fundName?: string } | null>(null);
 
 const summary = computed(() => holdings.value.summary);
 const returnWithDividend = computed(() =>
@@ -36,7 +36,58 @@ const pvdPositions = computed(() => holdings.value.openPositions.filter((p) => p
 const pvdTotal = computed(() => pvdPositions.value.reduce((acc, p) => acc + (p.holdingValue || p.totalCost), 0));
 const pvdEmployee = computed(() => pvdPositions.value.reduce((acc, p) => acc + (p.employeeContribution ?? 0), 0));
 const pvdEmployer = computed(() => pvdPositions.value.reduce((acc, p) => acc + (p.employerMatching ?? 0), 0));
-const pvdMasterFund = computed(() => pvdPositions.value.find((p) => p.pvdFundName)?.pvdFundName || '');
+const pvdAmcLabels = computed(() => {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const p of pvdPositions.value) {
+    const label =
+      settings.value.language === 'th'
+        ? p.pvdAmcNameTh || p.pvdAmcName || p.pvdFundName || ''
+        : p.pvdAmcName || p.pvdAmcNameTh || p.pvdFundName || '';
+    const trimmed = label.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      labels.push(trimmed);
+    }
+  }
+  return labels;
+});
+const pvdMasterFund = computed(() => {
+  if (pvdAmcLabels.value.length === 0) return '';
+  if (pvdAmcLabels.value.length <= 2) return pvdAmcLabels.value.join(' · ');
+  return `${pvdAmcLabels.value.length} ${t('pvd.amcsPlural')}`;
+});
+
+const pvdAmcGroups = computed(() => {
+  const map = new Map<string, typeof pvdPositions.value>();
+  for (const p of pvdPositions.value) {
+    const key = (p.pvdAmcId || p.pvdAmcName || p.pvdFundName || 'unassigned').trim();
+    const list = map.get(key) ?? [];
+    list.push(p);
+    map.set(key, list);
+  }
+  const total = pvdTotal.value;
+  return Array.from(map.entries())
+    .map(([amcKey, list]) => {
+      const first = list[0]!;
+      const amcLabel =
+        (settings.value.language === 'th'
+          ? first.pvdAmcNameTh || first.pvdAmcName || first.pvdFundName
+          : first.pvdAmcName || first.pvdAmcNameTh || first.pvdFundName
+        )?.trim() || t('pvd.unassignedAmc');
+      const amcAbbr = (first.pvdAmcAbbr || '').trim();
+      const totalValue = list.reduce((acc, p) => acc + (p.holdingValue || p.totalCost), 0);
+      return {
+        amcKey,
+        amcLabel,
+        amcAbbr,
+        totalValue,
+        weightPct: total > 0 ? (totalValue / total) * 100 : 0,
+        positions: [...list].sort((a, b) => (b.holdingValue || b.totalCost) - (a.holdingValue || a.totalCost)),
+      };
+    })
+    .sort((a, b) => b.totalValue - a.totalValue);
+});
 
 const allocSlices = computed(() =>
   allocation.value.recommendations
@@ -266,31 +317,60 @@ function posName(pos: { symbol: string; name: string; nameTh?: string; assetType
               <div class="privacy-mask font-mono text-sm font-semibold text-[var(--color-text-primary)]">{{ formatMoney(pvdEmployer, settings.currency) }}</div>
             </div>
           </div>
-          <div class="pvd-positions-mini-list space-y-1.5">
+          <div class="pvd-positions-mini-list space-y-2.5">
             <div
-              v-for="pvd in pvdPositions"
-              :key="pvd.symbol"
-              class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs"
+              v-for="group in pvdAmcGroups"
+              :key="group.amcKey"
+              :data-amc-key="group.amcKey"
+              class="dash-pvd-amc-group space-y-1.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)]/50 p-2.5"
             >
-              <div class="min-w-0">
-                <div class="font-mono font-semibold text-[var(--color-text-primary)]">{{ displaySymbol(pvd.symbol) }}</div>
-                <div class="truncate text-[11px] text-[var(--color-text-muted)]">{{ posName(pvd) }}</div>
+              <div class="flex items-center justify-between gap-2 px-0.5 text-[11px]">
+                <div class="flex min-w-0 items-center gap-1.5">
+                  <span class="truncate font-semibold text-[var(--color-text-primary)]" :title="group.amcLabel">
+                    {{ group.amcLabel }}
+                  </span>
+                  <UiAppBadge v-if="group.amcAbbr" tone="info" class="shrink-0 text-[10px]">
+                    {{ group.amcAbbr }}
+                  </UiAppBadge>
+                </div>
+                <div class="shrink-0 font-mono tabular-nums text-[11px] text-[var(--color-text-secondary)]">
+                  <span class="privacy-mask font-semibold text-[var(--color-text-primary)]">
+                    {{ formatMoney(group.totalValue, settings.currency) }}
+                  </span>
+                  <span class="ml-1 text-[10px] text-[var(--color-text-muted)]">
+                    ({{ group.weightPct.toFixed(1) }}%)
+                  </span>
+                </div>
               </div>
-              <button
-                :id="`btn-dash-pvd-factsheet-${pvd.symbol}`"
-                type="button"
-                class="factsheet-icon-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
-                :title="t('factsheet.viewBtn')"
-                :aria-label="t('factsheet.viewBtn')"
-                @click="factsheetTarget = { symbol: pvd.symbol, assetType: pvd.assetType }"
+
+              <div
+                v-for="pvd in group.positions"
+                :key="`${group.amcKey}-${pvd.symbol}`"
+                class="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="16" y1="13" x2="8" y2="13" />
-                  <line x1="16" y1="17" x2="8" y2="17" />
-                </svg>
-              </button>
+                <div class="flex min-w-0 items-center gap-2.5">
+                  <SymbolIcon :symbol="pvd.symbol" asset-type="provident-fund" :fund-name="pvd.pvdFundName" :size="28" />
+                  <div class="min-w-0">
+                    <div class="font-mono font-semibold text-[var(--color-text-primary)]">{{ displaySymbol(pvd.symbol) }}</div>
+                    <div class="truncate text-[11px] text-[var(--color-text-muted)]">{{ posName(pvd) }}</div>
+                  </div>
+                </div>
+                <button
+                  :id="`btn-dash-pvd-factsheet-${pvd.symbol}`"
+                  type="button"
+                  class="factsheet-icon-btn inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)]"
+                  :title="t('factsheet.viewBtn')"
+                  :aria-label="t('factsheet.viewBtn')"
+                  @click="factsheetTarget = { symbol: pvd.symbol, assetType: pvd.assetType, fundName: pvd.pvdFundName }"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5" aria-hidden="true">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -364,6 +444,7 @@ function posName(pos: { symbol: string; name: string; nameTh?: string; assetType
       :open="Boolean(factsheetTarget)"
       :symbol="factsheetTarget?.symbol ?? null"
       :asset-type="factsheetTarget?.assetType"
+      :fund-name="factsheetTarget?.fundName"
       @close="factsheetTarget = null"
     />
   </div>

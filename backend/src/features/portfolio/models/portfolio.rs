@@ -65,6 +65,14 @@ pub struct PortfolioPosition {
     #[serde(default)]
     pub pvd_fund_name: Option<String>,
     #[serde(default)]
+    pub pvd_amc_id: Option<String>,
+    #[serde(default)]
+    pub pvd_amc_name: Option<String>,
+    #[serde(default)]
+    pub pvd_amc_name_th: Option<String>,
+    #[serde(default)]
+    pub pvd_amc_abbr: Option<String>,
+    #[serde(default)]
     pub policy_name: Option<String>,
     #[serde(default)]
     pub aimc_type: Option<String>,

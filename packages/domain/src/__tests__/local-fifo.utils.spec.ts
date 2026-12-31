@@ -156,4 +156,37 @@ describe('local-fifo.utils', () => {
     expect(openSummaries.some((s) => s.symbol === 'PVDSP500')).toBe(true);
     expect(transactionSummaries.map((s) => s.symbol)).toEqual(['AAPL']);
   });
+
+  it('keeps colliding PVD symbols under different AMCs or master funds separate', () => {
+    const txs: LocalTransaction[] = [
+      makeTx({
+        symbol: 'EQ',
+        date: '2025-01-10',
+        quantity: 100,
+        price: 10,
+        currency: 'THB',
+        assetType: 'provident-fund',
+        txType: 'BUY',
+        pvdFundName: 'SCB Master Fund',
+        pvdAmcName: 'SCBAM',
+      }),
+      makeTx({
+        symbol: 'EQ',
+        date: '2025-01-10',
+        quantity: 200,
+        price: 12,
+        currency: 'THB',
+        assetType: 'provident-fund',
+        txType: 'BUY',
+        pvdFundName: 'BBL Master Fund',
+        pvdAmcName: 'BBLAM',
+      }),
+    ];
+
+    const { openSummaries } = processLocalTransactionsFifo(txs);
+    expect(openSummaries).toHaveLength(2);
+    expect(openSummaries.find((s) => s.pvdFundName === 'SCB Master Fund')?.totalShares).toBe(100);
+    expect(openSummaries.find((s) => s.pvdFundName === 'BBL Master Fund')?.totalShares).toBe(200);
+    expect(openSummaries.find((s) => s.pvdFundName === 'BBL Master Fund')?.pvdAmcName).toBe('BBLAM');
+  });
 });

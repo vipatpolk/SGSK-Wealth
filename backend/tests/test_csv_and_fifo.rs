@@ -39,6 +39,7 @@ fn make_tx(symbol: &str, date: &str, quantity: f64, price: f64) -> Transaction {
         employer_matching: None,
         employer_earnings: None,
         pvd_fund_name: None,
+        pvd_amc_name: None,
     }
 }
 
@@ -264,4 +265,37 @@ fn test_process_transactions_excludes_pvd_from_transaction_summaries() {
     assert_eq!(tx_summaries.len(), 1);
     assert_eq!(tx_summaries[0].symbol, "AAPL");
     assert!(!tx_summaries.iter().any(|s| s.symbol == "PVDSP500"));
+}
+
+#[test]
+fn test_pvd_multi_amc_csv_and_colliding_symbols() {
+    let svc = make_share_lot_service(None);
+    let csv = "AMC,Fund,Symbol,Employee Contribution,Employer Matching,Employee Earnings,Employer Earnings,Employee Unit,Employer Unit,Currency\n\
+               SCBAM,SCB Master Fund,EQ,\"1,000\",500,100,50,10,5,THB\n\
+               BBLAM,BBL Master Fund,EQ,\"2,000\",1000,200,100,20,10,THB\n";
+
+    let txs = svc.parse_pvd_csv(csv);
+    assert_eq!(txs.len(), 4);
+    assert_eq!(txs[0].pvd_amc_name.as_deref(), Some("SCBAM"));
+    assert_eq!(txs[2].pvd_amc_name.as_deref(), Some("BBLAM"));
+
+    let (open_summaries, _, _) = svc.process_transactions(&txs);
+    assert_eq!(open_summaries.len(), 2);
+
+    let scb = open_summaries
+        .iter()
+        .find(|s| s.pvd_fund_name.as_deref() == Some("SCB Master Fund"))
+        .unwrap();
+    let bbl = open_summaries
+        .iter()
+        .find(|s| s.pvd_fund_name.as_deref() == Some("BBL Master Fund"))
+        .unwrap();
+
+    assert_eq!(scb.symbol, "EQ");
+    assert_eq!(scb.pvd_amc_name.as_deref(), Some("SCBAM"));
+    assert_relative_eq!(scb.total_shares, 15.0, epsilon = 1e-6);
+
+    assert_eq!(bbl.symbol, "EQ");
+    assert_eq!(bbl.pvd_amc_name.as_deref(), Some("BBLAM"));
+    assert_relative_eq!(bbl.total_shares, 30.0, epsilon = 1e-6);
 }

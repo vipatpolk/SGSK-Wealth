@@ -67,7 +67,14 @@ public struct PortfolioHoldingLot: Codable, Identifiable, Sendable {
 }
 
 public struct PortfolioPosition: Codable, Identifiable, Sendable {
-    public var id: String { symbol }
+    public var id: String {
+        if assetType == "provident-fund",
+           let scope = (pvdAmcId ?? pvdAmcName ?? pvdFundName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !scope.isEmpty {
+            return "\(scope)::\(symbol)"
+        }
+        return symbol
+    }
     public let symbol: String
     public let displaySymbol: String
     public let name: String
@@ -92,6 +99,10 @@ public struct PortfolioPosition: Codable, Identifiable, Sendable {
     public let employerMatching: Double?
     public let employerEarnings: Double?
     public let pvdFundName: String?
+    public let pvdAmcId: String?
+    public let pvdAmcName: String?
+    public let pvdAmcNameTh: String?
+    public let pvdAmcAbbr: String?
     public let policyName: String?
     public let aimcType: String?
     public let aimcDescription: String?
@@ -123,6 +134,10 @@ public struct PortfolioPosition: Codable, Identifiable, Sendable {
         employerMatching: Double? = nil,
         employerEarnings: Double? = nil,
         pvdFundName: String? = nil,
+        pvdAmcId: String? = nil,
+        pvdAmcName: String? = nil,
+        pvdAmcNameTh: String? = nil,
+        pvdAmcAbbr: String? = nil,
         policyName: String? = nil,
         aimcType: String? = nil,
         aimcDescription: String? = nil,
@@ -153,6 +168,10 @@ public struct PortfolioPosition: Codable, Identifiable, Sendable {
         self.employerMatching = employerMatching
         self.employerEarnings = employerEarnings
         self.pvdFundName = pvdFundName
+        self.pvdAmcId = pvdAmcId
+        self.pvdAmcName = pvdAmcName
+        self.pvdAmcNameTh = pvdAmcNameTh
+        self.pvdAmcAbbr = pvdAmcAbbr
         self.policyName = policyName
         self.aimcType = aimcType
         self.aimcDescription = aimcDescription
@@ -178,7 +197,14 @@ public struct ClosedShareLot: Codable, Identifiable, Sendable {
 }
 
 public struct ClosedPortfolioPosition: Codable, Identifiable, Sendable {
-    public var id: String { symbol }
+    public var id: String {
+        if assetType == "provident-fund",
+           let scope = (pvdAmcId ?? pvdAmcName ?? pvdFundName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !scope.isEmpty {
+            return "\(scope)::\(symbol)"
+        }
+        return symbol
+    }
     public let symbol: String
     public let displaySymbol: String
     public let name: String
@@ -219,7 +245,14 @@ public struct SymbolTransaction: Codable, Identifiable, Sendable {
 }
 
 public struct SymbolTransactionSummary: Codable, Identifiable, Sendable {
-    public var id: String { symbol }
+    public var id: String {
+        if assetType == "provident-fund",
+           let scope = (pvdAmcId ?? pvdAmcName ?? pvdFundName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !scope.isEmpty {
+            return "\(scope)::\(symbol)"
+        }
+        return symbol
+    }
     public let symbol: String
     public let assetType: String
     public let currency: String
@@ -294,7 +327,14 @@ public struct CurrencyExposure: Codable, Sendable {
 }
 
 public struct HoldingConcentration: Codable, Identifiable, Sendable {
-    public var id: String { symbol }
+    public var id: String {
+        if assetType == "provident-fund",
+           let scope = (pvdAmcId ?? pvdAmcName ?? pvdFundName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !scope.isEmpty {
+            return "\(scope)::\(symbol)"
+        }
+        return symbol
+    }
     public let symbol: String
     public let displaySymbol: String
     public let name: String
@@ -330,7 +370,14 @@ public struct AssetClassPerformance: Codable, Identifiable, Sendable {
 }
 
 public struct SymbolPerformance: Codable, Identifiable, Sendable {
-    public var id: String { symbol }
+    public var id: String {
+        if assetType == "provident-fund",
+           let scope = (pvdAmcId ?? pvdAmcName ?? pvdFundName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !scope.isEmpty {
+            return "\(scope)::\(symbol)"
+        }
+        return symbol
+    }
     public let symbol: String
     public let displaySymbol: String
     public let name: String
@@ -432,7 +479,14 @@ public struct AssetTypeDividendSummary: Codable, Identifiable, Sendable {
 }
 
 public struct SymbolDividendSummary: Codable, Identifiable, Sendable {
-    public var id: String { symbol }
+    public var id: String {
+        if assetType == "provident-fund",
+           let scope = (pvdAmcId ?? pvdAmcName ?? pvdFundName)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !scope.isEmpty {
+            return "\(scope)::\(symbol)"
+        }
+        return symbol
+    }
     public let symbol: String
     public let displaySymbol: String
     public let name: String

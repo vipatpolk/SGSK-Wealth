@@ -646,7 +646,7 @@ export const en = {
   'pvd.policyAllocation': 'Policy Allocation Breakdown',
   'pvd.riskDistribution': 'Risk Profile Distribution',
   'pvd.policyDirectory': 'Policy Directory & Contributions',
-  'pvd.searchPlaceholder': 'Search policy ID, AIMC type, or objective...',
+  'pvd.searchPlaceholder': 'Search policy ID, AMC, AIMC type, or objective...',
   'pvd.sortByValue': 'Value',
   'pvd.sortByReturn': 'Return %',
   'pvd.sortByPrincipal': 'Principal',
@@ -729,6 +729,14 @@ export const en = {
   'pvd.rs.7': 'Very High Risk',
   'pvd.rs.8': 'Ultra High Risk',
   'pvd.rs.unknown': 'Unrated',
+  'pvd.amcSingular': 'AMC',
+  'pvd.amcsPlural': 'AMCs',
+  'pvd.activePoliciesWithAmcs': '{count} Active {unit} across {amcCount} {amcUnit} · Display Currency: {currency}',
+  'pvd.amcShare': '{pct}% of PVD',
+  'pvd.amcSubtotal': 'AMC Subtotal',
+  'pvd.unassignedAmc': 'Other / Unassigned AMC',
+  'pvd.collapseGroup': 'Collapse',
+  'pvd.expandGroup': 'Expand',
 
   // Tools Hub & Calculators
   'tools.label': 'Active Tool:',

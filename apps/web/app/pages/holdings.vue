@@ -35,7 +35,7 @@ const sortBy = ref<'symbol' | 'totalCost' | 'avgCost' | 'value' | 'pl'>('value')
 const sortDir = ref<'asc' | 'desc'>('desc');
 const selectedClosedAssetType = ref('all');
 const expandedSymbols = ref<Record<string, boolean>>({});
-const factsheetTarget = ref<{ symbol: string; assetType: string } | null>(null);
+const factsheetTarget = ref<{ symbol: string; assetType: string; fundName?: string } | null>(null);
 
 const tabDefs = [
   { id: 'all', labelKey: 'tab.allHoldings', icon: 'all' },
@@ -313,7 +313,7 @@ function collapseAll() {
       :loading="loading"
       :privacy-mode="settings.privacyMode"
       @refresh="refreshAll"
-      @open-factsheet="(sym, at) => { factsheetTarget = { symbol: sym, assetType: at }; }"
+      @open-factsheet="(sym, at, fn) => { factsheetTarget = { symbol: sym, assetType: at, fundName: fn }; }"
     />
 
     <template v-else>
@@ -484,7 +484,7 @@ function collapseAll() {
                       type="button"
                       class="factsheet-icon-btn inline-flex h-6 w-6 items-center justify-center rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-accent)]"
                       :title="t('factsheet.viewBtn')"
-                      @click.stop="factsheetTarget = { symbol: pos.symbol, assetType: pos.assetType }"
+                      @click.stop="factsheetTarget = { symbol: pos.symbol, assetType: pos.assetType, fundName: pos.pvdFundName }"
                     >
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="h-3.5 w-3.5">
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -763,6 +763,7 @@ function collapseAll() {
       :open="Boolean(factsheetTarget)"
       :symbol="factsheetTarget?.symbol ?? null"
       :asset-type="factsheetTarget?.assetType"
+      :fund-name="factsheetTarget?.fundName"
       @close="factsheetTarget = null"
     />
   </div>

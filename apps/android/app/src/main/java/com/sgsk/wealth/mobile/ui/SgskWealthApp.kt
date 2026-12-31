@@ -281,8 +281,8 @@ fun SgskWealthApp(
                                 portfolioState = portfolioState,
                                 prefs = prefs,
                                 onRefresh = triggerRefresh,
-                                onLoadFactsheet = { sym, type ->
-                                    portfolioRepository.fetchFactsheet(sym, type, authState)
+                                onLoadFactsheet = { sym, type, fundName ->
+                                    portfolioRepository.fetchFactsheet(sym, type, fundName, authState)
                                 },
                                 onViewSymbolTransactions = { sym ->
                                     txSymbolFilter = sym

@@ -33,6 +33,8 @@ pub struct Transaction {
     pub employer_earnings: Option<Decimal>,
     #[serde(default)]
     pub pvd_fund_name: Option<String>,
+    #[serde(default)]
+    pub pvd_amc_name: Option<String>,
 }
 
 /// Remaining open FIFO share lot.
@@ -105,6 +107,8 @@ pub struct SymbolSummary {
     pub employer_earnings: Option<Decimal>,
     #[serde(default)]
     pub pvd_fund_name: Option<String>,
+    #[serde(default)]
+    pub pvd_amc_name: Option<String>,
 }
 
 /// Closed position summary for a single symbol.

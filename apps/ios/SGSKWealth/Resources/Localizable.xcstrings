@@ -10411,13 +10411,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search policy ID, AIMC type, or objective..."
+            "value": "Search policy ID, AMC, AIMC type, or objective..."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ค้นหารหัสนโยบาย ประเภท AIMC หรือวัตถุประสงค์..."
+            "value": "ค้นหารหัสนโยบาย บลจ. ประเภท AIMC หรือวัตถุประสงค์..."
           }
         }
       }
@@ -11795,6 +11795,142 @@
           "stringUnit": {
             "state": "translated",
             "value": "ยังไม่ระบุ"
+          }
+        }
+      }
+    },
+    "pvd.amcSingular": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AMC"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บลจ."
+          }
+        }
+      }
+    },
+    "pvd.amcsPlural": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AMCs"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บลจ."
+          }
+        }
+      }
+    },
+    "pvd.activePoliciesWithAmcs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Active %@ across %@ %@ · Display Currency: %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ที่ลงทุนอยู่ ใน %@ %@ · สกุลเงินแสดงผล: %@"
+          }
+        }
+      }
+    },
+    "pvd.amcShare": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%% of PVD"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@%% ของ PVD"
+          }
+        }
+      }
+    },
+    "pvd.amcSubtotal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AMC Subtotal"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ยอดรวม บลจ."
+          }
+        }
+      }
+    },
+    "pvd.unassignedAmc": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other / Unassigned AMC"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บลจ. อื่นๆ / ไม่ระบุ"
+          }
+        }
+      }
+    },
+    "pvd.collapseGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ย่อ"
+          }
+        }
+      }
+    },
+    "pvd.expandGroup": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ขยาย"
           }
         }
       }

@@ -6,6 +6,7 @@ const props = defineProps<{
   open: boolean;
   symbol: string | null;
   assetType?: string;
+  fundName?: string;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -25,7 +26,11 @@ async function loadFactsheet() {
   factsheet.value = null;
   try {
     factsheet.value = await request<FundFactsheetResponse>('/nav/factsheet', {
-      query: { symbol: String(props.symbol), asset_type: props.assetType || 'mutual-fund' },
+      query: {
+        symbol: String(props.symbol),
+        asset_type: props.assetType || 'mutual-fund',
+        ...(props.fundName ? { fund_name: props.fundName } : {}),
+      },
       bearerToken: authState.value.accessToken,
       userId: authState.value.userId,
     });
@@ -37,7 +42,7 @@ async function loadFactsheet() {
 }
 
 watch(
-  () => [props.open, props.symbol],
+  () => [props.open, props.symbol, props.fundName],
   ([isOpen, sym]) => {
     if (isOpen && sym) {
       void loadFactsheet();
@@ -118,7 +123,7 @@ const hasTradeConditions = computed(() => {
   >
     <template #header>
       <div class="flex min-w-0 items-center gap-3">
-        <SymbolIcon v-if="symbol" :symbol="symbol" :asset-type="assetType" :size="40" />
+        <SymbolIcon v-if="symbol" :symbol="symbol" :asset-type="assetType" :fund-name="fundName" :size="40" />
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-1.5">
             <span id="factsheet-symbol-badge" class="rounded bg-[var(--color-accent-soft)] px-2 py-0.5 font-mono text-xs font-semibold text-[var(--color-accent)]">

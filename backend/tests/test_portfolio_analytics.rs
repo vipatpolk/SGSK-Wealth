@@ -122,6 +122,7 @@ fn test_valuation_performance_and_allocation_services() {
         employer_matching: Some(500.0),
         employer_earnings: Some(150.0),
         pvd_fund_name: Some("Master PVD".to_string()),
+        pvd_amc_name: None,
     };
     let aapl_summary = SymbolSummary {
         symbol: "AAPL".to_string(),
@@ -146,6 +147,7 @@ fn test_valuation_performance_and_allocation_services() {
         employer_matching: None,
         employer_earnings: None,
         pvd_fund_name: None,
+        pvd_amc_name: None,
     };
 
     let sheet_res = share_lot.build_result(
@@ -244,6 +246,10 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_id: None,
+            pvd_amc_name: None,
+            pvd_amc_name_th: None,
+            pvd_amc_abbr: None,
             policy_name: None,
             aimc_type: None,
             aimc_description: None,
@@ -275,6 +281,10 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_id: None,
+            pvd_amc_name: None,
+            pvd_amc_name_th: None,
+            pvd_amc_abbr: None,
             policy_name: None,
             aimc_type: None,
             aimc_description: None,
@@ -306,6 +316,10 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_id: None,
+            pvd_amc_name: None,
+            pvd_amc_name_th: None,
+            pvd_amc_abbr: None,
             policy_name: None,
             aimc_type: None,
             aimc_description: None,
@@ -357,6 +371,7 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         },
         Transaction {
             symbol: "AAPL".to_string(),
@@ -375,6 +390,7 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         },
         Transaction {
             symbol: "PTT.BK".to_string(),
@@ -393,6 +409,7 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         },
         Transaction {
             symbol: "K-USA-A(D).FUND".to_string(),
@@ -411,6 +428,7 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         },
         Transaction {
             symbol: "CLOSED_US".to_string(),
@@ -429,6 +447,7 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         },
         Transaction {
             symbol: "CLOSED_US".to_string(),
@@ -447,6 +466,7 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         },
         // Bond cash DIVIDEND row should NOT create fake shares
         Transaction {
@@ -466,6 +486,7 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
             employer_matching: None,
             employer_earnings: None,
             pvd_fund_name: None,
+            pvd_amc_name: None,
         },
     ];
 
@@ -588,4 +609,86 @@ fn test_dividend_analytics_wht_historical_shares_exclusions_and_closed_positions
         .collect();
     assert_eq!(closed_recs.len(), 1);
     assert_eq!(closed_recs[0].date, "2025-11-01");
+}
+
+#[test]
+fn test_valuation_multi_amc_pvd_colliding_symbols() {
+    let (valuation, _, _, _) = build_services();
+    let share_lot = ShareLotService::new(
+        Arc::new(Settings::default()),
+        Arc::new(HttpResources::new(&Settings::default())),
+        Arc::new(TTLCache::new(60.0, 50)),
+        Arc::new(AsyncSingleflight::new()),
+    );
+
+    let scb_summary = SymbolSummary {
+        symbol: "EQ".to_string(),
+        total_shares: 100.0,
+        total_cost: 1000.0,
+        average_cost: 10.0,
+        currency: "THB".to_string(),
+        lots: Vec::new(),
+        asset_type: "provident-fund".to_string(),
+        employee_shares: Some(50.0),
+        employer_shares: Some(50.0),
+        employee_contribution: Some(500.0),
+        employee_earnings: Some(100.0),
+        employer_matching: Some(500.0),
+        employer_earnings: Some(100.0),
+        pvd_fund_name: Some("SCB Master Fund".to_string()),
+        pvd_amc_name: Some("SCBAM".to_string()),
+    };
+    let bbl_summary = SymbolSummary {
+        symbol: "EQ".to_string(),
+        total_shares: 200.0,
+        total_cost: 2000.0,
+        average_cost: 10.0,
+        currency: "THB".to_string(),
+        lots: Vec::new(),
+        asset_type: "provident-fund".to_string(),
+        employee_shares: Some(100.0),
+        employer_shares: Some(100.0),
+        employee_contribution: Some(1000.0),
+        employee_earnings: Some(250.0),
+        employer_matching: Some(1000.0),
+        employer_earnings: Some(250.0),
+        pvd_fund_name: Some("BBL Master Fund".to_string()),
+        pvd_amc_name: Some("BBLAM".to_string()),
+    };
+
+    let sheet_res = share_lot.build_result(
+        vec![scb_summary, bbl_summary],
+        Vec::new(),
+        Vec::new(),
+        Vec::new(),
+        false,
+    );
+    let valued = valuation.value_sheet_result(
+        &sheet_res,
+        &HashMap::new(),
+        35.0,
+        "THB",
+        "provident-fund",
+        None,
+    );
+
+    assert_eq!(valued.open_positions.len(), 2);
+    let scb_pos = valued
+        .open_positions
+        .iter()
+        .find(|p| p.pvd_fund_name.as_deref() == Some("SCB Master Fund"))
+        .unwrap();
+    let bbl_pos = valued
+        .open_positions
+        .iter()
+        .find(|p| p.pvd_fund_name.as_deref() == Some("BBL Master Fund"))
+        .unwrap();
+
+    assert_eq!(scb_pos.symbol, "EQ");
+    assert_eq!(scb_pos.pvd_amc_name.as_deref(), Some("SCBAM"));
+    assert_relative_eq!(scb_pos.holding_value, 1200.0, epsilon = 1e-4);
+
+    assert_eq!(bbl_pos.symbol, "EQ");
+    assert_eq!(bbl_pos.pvd_amc_name.as_deref(), Some("BBLAM"));
+    assert_relative_eq!(bbl_pos.holding_value, 2500.0, epsilon = 1e-4);
 }

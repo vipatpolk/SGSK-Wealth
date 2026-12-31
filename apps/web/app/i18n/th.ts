@@ -648,7 +648,7 @@ export const th: Record<TranslationKey, string> = {
   'pvd.policyAllocation': 'สัดส่วนนโยบายการลงทุน',
   'pvd.riskDistribution': 'การกระจายตามระดับความเสี่ยง',
   'pvd.policyDirectory': 'รายชื่อนโยบายและรายละเอียดเงินสะสม',
-  'pvd.searchPlaceholder': 'ค้นหารหัสนโยบาย ประเภท AIMC หรือวัตถุประสงค์...',
+  'pvd.searchPlaceholder': 'ค้นหารหัสนโยบาย บลจ. ประเภท AIMC หรือวัตถุประสงค์...',
   'pvd.sortByValue': 'มูลค่า',
   'pvd.sortByReturn': 'ผลตอบแทน %',
   'pvd.sortByPrincipal': 'เงินต้น',
@@ -731,6 +731,14 @@ export const th: Record<TranslationKey, string> = {
   'pvd.rs.7': 'เสี่ยงสูงมาก',
   'pvd.rs.8': 'เสี่ยงสูงมากเป็นพิเศษ',
   'pvd.rs.unknown': 'ยังไม่ระบุ',
+  'pvd.amcSingular': 'บลจ.',
+  'pvd.amcsPlural': 'บลจ.',
+  'pvd.activePoliciesWithAmcs': '{count} {unit}ที่ลงทุนอยู่ ใน {amcCount} {amcUnit} · สกุลเงินแสดงผล: {currency}',
+  'pvd.amcShare': '{pct}% ของ PVD',
+  'pvd.amcSubtotal': 'ยอดรวม บลจ.',
+  'pvd.unassignedAmc': 'บลจ. อื่นๆ / ไม่ระบุ',
+  'pvd.collapseGroup': 'ย่อ',
+  'pvd.expandGroup': 'ขยาย',
 
   // Tools Hub & Calculators
   'tools.label': 'เครื่องมือที่เลือก:',

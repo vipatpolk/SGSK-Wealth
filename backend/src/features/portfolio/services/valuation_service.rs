@@ -18,12 +18,16 @@ use crate::utils::format_utils::{
 };
 use crate::utils::pvd_constants::{default_pvd_metadata, default_pvd_name};
 
+type PvdPolicyMap = HashMap<String, Map<String, Value>>;
+type PvdPoliciesByFund = HashMap<String, PvdPolicyMap>;
+
 #[derive(Clone)]
 struct ValuationBaseData {
     sheet_result: SheetResult,
     price_data_map: HashMap<String, PriceData>,
     exchange_rate: f64,
-    pvd_policy_map: HashMap<String, Map<String, Value>>,
+    pvd_policy_map: PvdPolicyMap,
+    pvd_policies_by_fund: PvdPoliciesByFund,
 }
 
 #[derive(Clone)]
@@ -109,6 +113,7 @@ impl ValuationService {
                             price_data_map: HashMap::new(),
                             exchange_rate: 1.0,
                             pvd_policy_map: HashMap::new(),
+                            pvd_policies_by_fund: HashMap::new(),
                         });
                     }
 
@@ -175,26 +180,35 @@ impl ValuationService {
 
                     let pvd_fut = async {
                         if pvd_fund_names.is_empty() {
-                            return HashMap::new();
+                            return (HashMap::new(), HashMap::new());
                         }
                         let mut handles = Vec::with_capacity(pvd_fund_names.len());
                         for fn_name in &pvd_fund_names {
                             let nav_port = Arc::clone(&this.nav_port);
                             let name_owned = fn_name.clone();
                             handles.push(tokio::spawn(async move {
-                                nav_port.fetch_pvd_policies(None, Some(&name_owned)).await
+                                let pol =
+                                    nav_port.fetch_pvd_policies(None, Some(&name_owned)).await;
+                                (name_owned, pol)
                             }));
                         }
-                        let mut policies = HashMap::new();
+                        let mut flat_policies = HashMap::new();
+                        let mut by_fund: HashMap<String, HashMap<String, Map<String, Value>>> =
+                            HashMap::new();
                         for h in handles {
-                            if let Ok(pol) = h.await {
-                                policies.extend(pol);
+                            if let Ok((fn_name, pol)) = h.await {
+                                let fund_key = fn_name.trim().to_lowercase();
+                                for (k, v) in &pol {
+                                    flat_policies.entry(k.clone()).or_insert_with(|| v.clone());
+                                }
+                                by_fund.insert(fund_key, pol);
                             }
                         }
-                        policies
+                        (flat_policies, by_fund)
                     };
 
-                    let ((mut p_map, ex_rate), pvd_policies) = tokio::join!(quotes_fut, pvd_fut);
+                    let ((mut p_map, ex_rate), (pvd_policies, pvd_policies_by_fund)) =
+                        tokio::join!(quotes_fut, pvd_fut);
                     let market_data_ms = market_start.elapsed().as_millis() as u64;
 
                     if has_pvd {
@@ -238,6 +252,7 @@ impl ValuationService {
                         price_data_map: p_map,
                         exchange_rate: ex_rate,
                         pvd_policy_map: pvd_policies,
+                        pvd_policies_by_fund,
                     };
                     this.cache.set(base_key_owned, val.clone(), Some(120.0));
                     Ok(val)
@@ -254,13 +269,14 @@ impl ValuationService {
             return self.create_empty_response(tab_id, &target_currency, err);
         }
 
-        let res = self.value_sheet_result(
+        let res = self.value_sheet_result_scoped(
             &base_data.sheet_result,
             &base_data.price_data_map,
             base_data.exchange_rate,
             &target_currency,
             tab_id,
             Some(&base_data.pvd_policy_map),
+            Some(&base_data.pvd_policies_by_fund),
         );
         if res.error.is_none() {
             self.cache.set(cache_key, res.clone(), Some(120.0));
@@ -276,6 +292,28 @@ impl ValuationService {
         target_currency: &str,
         tab_id: &str,
         pvd_policy_map: Option<&HashMap<String, Map<String, Value>>>,
+    ) -> PortfolioHoldingsResponse {
+        self.value_sheet_result_scoped(
+            sheet_result,
+            price_data_map,
+            exchange_rate,
+            target_currency,
+            tab_id,
+            pvd_policy_map,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn value_sheet_result_scoped(
+        &self,
+        sheet_result: &SheetResult,
+        price_data_map: &HashMap<String, PriceData>,
+        exchange_rate: f64,
+        target_currency: &str,
+        tab_id: &str,
+        pvd_policy_map: Option<&PvdPolicyMap>,
+        pvd_policies_by_fund: Option<&PvdPoliciesByFund>,
     ) -> PortfolioHoldingsResponse {
         let mut open_positions = Vec::new();
         let mut closed_positions = Vec::new();
@@ -386,53 +424,113 @@ impl ValuationService {
             }
 
             let sym_upper = sym.to_uppercase();
-            let mut name = pd.and_then(|p| p.name.as_deref()).unwrap_or("").to_string();
+            let scoped_policy_info = if is_pvd {
+                let fund_key = open_summary
+                    .pvd_fund_name
+                    .as_deref()
+                    .map(|s| s.trim().to_lowercase())
+                    .filter(|s| !s.is_empty());
+                fund_key
+                    .as_deref()
+                    .and_then(|fk| pvd_policies_by_fund.and_then(|m| m.get(fk)))
+                    .and_then(|m| m.get(&sym_upper))
+                    .or_else(|| pvd_policy_map.and_then(|m| m.get(&sym_upper)))
+            } else {
+                None
+            };
+
+            let mut name = if is_pvd {
+                scoped_policy_info
+                    .and_then(|entry| clean_str(entry.get("name")))
+                    .or_else(|| pd.and_then(|p| p.name.as_deref()).map(str::to_string))
+                    .or_else(|| default_pvd_name(&sym_upper).map(str::to_string))
+                    .unwrap_or_default()
+            } else {
+                pd.and_then(|p| p.name.as_deref()).unwrap_or("").to_string()
+            };
             let name_th = pd
                 .and_then(|p| p.name_th.as_deref())
                 .unwrap_or("")
                 .to_string();
 
             if name.is_empty() && is_pvd {
-                name = pvd_policy_map
-                    .and_then(|m| m.get(&sym_upper))
-                    .and_then(|entry| clean_str(entry.get("name")))
-                    .or_else(|| default_pvd_name(&sym_upper).map(str::to_string))
+                name = default_pvd_name(&sym_upper)
+                    .map(str::to_string)
                     .unwrap_or_default();
             }
 
-            let (pvd_fund_name, policy_name, aimc_type, aimc_desc, risk_level, objective) =
-                if is_pvd {
-                    let policy_info = pvd_policy_map.and_then(|m| m.get(&sym_upper));
-                    let default_meta = default_pvd_metadata(&sym_upper);
+            let (
+                pvd_fund_name,
+                pvd_amc_id,
+                pvd_amc_name,
+                pvd_amc_name_th,
+                pvd_amc_abbr,
+                policy_name,
+                aimc_type,
+                aimc_desc,
+                risk_level,
+                objective,
+            ) = if is_pvd {
+                let policy_info = scoped_policy_info;
+                let default_meta = default_pvd_metadata(&sym_upper);
 
-                    let fn_res = open_summary
-                        .pvd_fund_name
-                        .as_deref()
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(str::to_string)
-                        .or_else(|| policy_info.and_then(|p| clean_str(p.get("fundName"))));
+                let fn_res = open_summary
+                    .pvd_fund_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .or_else(|| policy_info.and_then(|p| clean_str(p.get("fundName"))));
 
-                    let pol_name = policy_info
-                        .and_then(|p| clean_str(p.get("policyName")))
-                        .or_else(|| default_meta.map(|m| m.policy_name.to_string()));
-                    let a_type = policy_info
-                        .and_then(|p| clean_str(p.get("aimcType")))
-                        .or_else(|| default_meta.map(|m| m.aimc_type.to_string()));
-                    let a_desc = policy_info
-                        .and_then(|p| clean_str(p.get("aimcDescription")))
-                        .or_else(|| default_meta.map(|m| m.aimc_description.to_string()));
-                    let r_level = policy_info
-                        .and_then(|p| clean_str(p.get("riskLevel")))
-                        .or_else(|| default_meta.map(|m| m.risk_level.to_string()));
-                    let obj = policy_info
-                        .and_then(|p| clean_str(p.get("objective")))
-                        .or_else(|| default_meta.map(|m| m.objective.to_string()));
+                let amc_id = policy_info.and_then(|p| clean_str(p.get("amcId")));
+                let csv_amc = open_summary
+                    .pvd_amc_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let amc_name = policy_info
+                    .and_then(|p| clean_str(p.get("amcName")))
+                    .or_else(|| csv_amc.clone())
+                    .or_else(|| fn_res.clone());
+                let amc_name_th = policy_info
+                    .and_then(|p| clean_str(p.get("amcNameTh")))
+                    .or(csv_amc)
+                    .or_else(|| amc_name.clone())
+                    .or_else(|| fn_res.clone());
+                let amc_abbr = policy_info.and_then(|p| clean_str(p.get("amcAbbr")));
 
-                    (fn_res, pol_name, a_type, a_desc, r_level, obj)
-                } else {
-                    (None, None, None, None, None, None)
-                };
+                let pol_name = policy_info
+                    .and_then(|p| clean_str(p.get("policyName")))
+                    .or_else(|| default_meta.map(|m| m.policy_name.to_string()));
+                let a_type = policy_info
+                    .and_then(|p| clean_str(p.get("aimcType")))
+                    .or_else(|| default_meta.map(|m| m.aimc_type.to_string()));
+                let a_desc = policy_info
+                    .and_then(|p| clean_str(p.get("aimcDescription")))
+                    .or_else(|| default_meta.map(|m| m.aimc_description.to_string()));
+                let r_level = policy_info
+                    .and_then(|p| clean_str(p.get("riskLevel")))
+                    .or_else(|| default_meta.map(|m| m.risk_level.to_string()));
+                let obj = policy_info
+                    .and_then(|p| clean_str(p.get("objective")))
+                    .or_else(|| default_meta.map(|m| m.objective.to_string()));
+
+                (
+                    fn_res,
+                    amc_id,
+                    amc_name,
+                    amc_name_th,
+                    amc_abbr,
+                    pol_name,
+                    a_type,
+                    a_desc,
+                    r_level,
+                    obj,
+                )
+            } else {
+                (None, None, None, None, None, None, None, None, None, None)
+            };
 
             let emp_contrib_c = open_summary
                 .employee_contribution
@@ -472,6 +570,10 @@ impl ValuationService {
                 employer_matching: empr_matching_c,
                 employer_earnings: empr_earnings_c,
                 pvd_fund_name,
+                pvd_amc_id,
+                pvd_amc_name,
+                pvd_amc_name_th,
+                pvd_amc_abbr,
                 policy_name,
                 aimc_type,
                 aimc_description: aimc_desc,
